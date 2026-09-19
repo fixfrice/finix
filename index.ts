@@ -1,3 +1,6 @@
+// Must be the very first import: react-native-gesture-handler (a victory-native dependency)
+// needs to register its native event listeners before anything else touches the RN bridge.
+import 'react-native-gesture-handler';
 import { registerRootComponent } from 'expo';
 
 import App from './App';
