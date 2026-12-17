@@ -95,6 +95,21 @@ describe('runSafeReplaceSequence', () => {
     };
   }
 
+  it('resolves with what migrateLive returned, after the safety file is deleted', async () => {
+    const order: string[] = [];
+    const violations = [{ table: 'transactions', rowid: 1, parent: 'accounts', fkid: 0 }];
+    const ops = {
+      ...createOps(order),
+      migrateLive: jest.fn(async () => {
+        order.push('migrateLive');
+        return violations;
+      }),
+    };
+
+    await expect(runSafeReplaceSequence(ops)).resolves.toBe(violations);
+    expect(order.at(-1)).toBe('deleteSafety');
+  });
+
   it('happy path: calls every step in order and never touches restoreFromSafety', async () => {
     const order: string[] = [];
     const ops = createOps(order);

@@ -119,8 +119,7 @@ function confirmDestructiveImport(fileName: string): Promise<boolean> {
  * Returns the restored data's broken foreign key references (see migrateWithForeignKeys).
  */
 export async function restoreFromBackupFile(pickedPath: string): Promise<ForeignKeyViolation[]> {
-  let violations: ForeignKeyViolation[] = [];
-  await runSafeReplaceSequence({
+  return runSafeReplaceSequence({
     backupCurrentToSafety: async () => {
       const safetyDb = openDatabaseSync(IMPORT_SAFETY_DB_NAME, { useNewConnection: true }, defaultDatabaseDirectory);
       backupDatabaseSync({ sourceDatabase: getSqlite(), destDatabase: safetyDb });
@@ -135,10 +134,8 @@ export async function restoreFromBackupFile(pickedPath: string): Promise<Foreign
         pickedDb.closeSync();
       }
     },
-    migrateLive: async () => {
-      // backupDatabaseSync copies rows without checking keys, so the restored data is always checked.
-      violations = await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrationsBundle), { force: true });
-    },
+    // backupDatabaseSync copies rows without checking keys, so the restored data is always checked.
+    migrateLive: () => migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrationsBundle), { force: true }),
     restoreFromSafety: async () => {
       console.warn('[import] replace failed — restoring original database from safety backup');
       const safetyDbRestore = openDatabaseSync(
@@ -153,7 +150,6 @@ export async function restoreFromBackupFile(pickedPath: string): Promise<Foreign
       deleteDatabaseSync(IMPORT_SAFETY_DB_NAME, defaultDatabaseDirectory);
     },
   });
-  return violations;
 }
 
 export type ImportBackupResult =
