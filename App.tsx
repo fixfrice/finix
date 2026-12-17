@@ -49,7 +49,7 @@ export default function App() {
     (async () => {
       try {
         await migrate(getDb(), migrations);
-        await seedDefaultCategories();
+        await seedDefaultCategories(getDb());
         setReady(true);
       } catch (e) {
         setStartupError(String(e));

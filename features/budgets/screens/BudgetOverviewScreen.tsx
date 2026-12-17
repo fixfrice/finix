@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { FlatList, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { getDb } from '../../../db/client';
 import { getPlanVsActual, getUnplannedTotal, type PlanVsActualRow as PlanVsActualRowData } from '../../../db/queries';
 import MonthSelector from '../../../shared/components/MonthSelector';
 import { useSelectedMonthStore } from '../../../shared/store/useSelectedMonthStore';
@@ -18,7 +19,7 @@ export default function BudgetOverviewScreen({ navigation }: BudgetsStackScreenP
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const [planVsActual, unplanned] = await Promise.all([getPlanVsActual(month), getUnplannedTotal(month)]);
+    const [planVsActual, unplanned] = await Promise.all([getPlanVsActual(getDb(), month), getUnplannedTotal(getDb(), month)]);
     setRows(planVsActual);
     setUnplannedTotal(unplanned);
     setLoading(false);

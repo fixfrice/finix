@@ -1,5 +1,5 @@
 import { eq, and, isNull } from 'drizzle-orm';
-import { getDb } from './client';
+import type { Db } from './types';
 import { categories } from './schema';
 import { presetForCategory } from '../shared/theme/categoryPresets';
 
@@ -25,8 +25,7 @@ const DEFAULT_INCOME_CATEGORIES = ['Зарплата', 'Подработка', '
  * the icon/color preset system (so an existing dev install picks them up too, not just fresh
  * installs).
  */
-export async function seedDefaultCategories(): Promise<void> {
-  const db = getDb();
+export async function seedDefaultCategories(db: Db): Promise<void> {
   const existing = await db.select({ id: categories.id }).from(categories).limit(1);
 
   if (existing.length === 0) {
@@ -47,11 +46,10 @@ export async function seedDefaultCategories(): Promise<void> {
     return;
   }
 
-  await backfillDefaultCategoryPresets();
+  await backfillDefaultCategoryPresets(db);
 }
 
-async function backfillDefaultCategoryPresets(): Promise<void> {
-  const db = getDb();
+async function backfillDefaultCategoryPresets(db: Db): Promise<void> {
   const rows = await db
     .select()
     .from(categories)

@@ -62,7 +62,7 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
 
   useEffect(() => {
     (async () => {
-      const [acc, cat] = await Promise.all([getAccountsWithBalances(), getCategories()]);
+      const [acc, cat] = await Promise.all([getAccountsWithBalances(getDb()), getCategories(getDb())]);
       setAccounts(acc);
       setCategories(cat);
 
@@ -105,7 +105,7 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
     }
     let cancelled = false;
     (async () => {
-      const lastId = await getLastUsedCategoryId(accountId, type);
+      const lastId = await getLastUsedCategoryId(getDb(), accountId, type);
       if (!cancelled) setCategoryId(lastId);
     })();
     return () => {
@@ -118,8 +118,8 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
   const selectedAccountName = accounts.find((a) => a.id === accountId)?.name ?? null;
 
   const handleCreateCategory = async (name: string): Promise<number> => {
-    const created = await createCategory({ name, type: type === 'income' ? 'income' : 'expense' });
-    const fresh = await getCategories();
+    const created = await createCategory(getDb(), { name, type: type === 'income' ? 'income' : 'expense' });
+    const fresh = await getCategories(getDb());
     setCategories(fresh);
     return created.id;
   };
@@ -167,9 +167,9 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
         note: note.trim() || null,
       };
       if (isEdit) {
-        await updateTransaction(id!, input);
+        await updateTransaction(getDb(), id!, input);
       } else {
-        await createTransaction(input);
+        await createTransaction(getDb(), input);
       }
       navigation.goBack();
     } catch (e) {
@@ -187,7 +187,7 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
         style: 'destructive',
         onPress: async () => {
           try {
-            await deleteTransaction(id!);
+            await deleteTransaction(getDb(), id!);
             navigation.goBack();
           } catch (e) {
             setError(e instanceof InsufficientFundsError ? t('common.insufficientFunds') : String(e));

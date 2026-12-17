@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { getDb } from './client';
+import type { Db } from './types';
 import { accounts, transactions, budgets, categories, accountBalances } from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
@@ -16,7 +16,7 @@ export class InsufficientFundsError extends Error {
   }
 }
 
-type DbTx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /**
  * Only deposit accounts are protected from going negative (cash/card may legitimately go
@@ -47,8 +47,7 @@ export type NewTransactionInput = {
   note?: string | null;
 };
 
-export async function createTransaction(input: NewTransactionInput): Promise<void> {
-  const db = getDb();
+export async function createTransaction(db: Db, input: NewTransactionInput): Promise<void> {
   await db.transaction(async (tx) => {
     const effect: TransactionEffectInput = {
       type: input.type,
@@ -74,8 +73,7 @@ export async function createTransaction(input: NewTransactionInput): Promise<voi
   });
 }
 
-export async function updateTransaction(id: number, input: NewTransactionInput): Promise<void> {
-  const db = getDb();
+export async function updateTransaction(db: Db, id: number, input: NewTransactionInput): Promise<void> {
   await db.transaction(async (tx) => {
     const [old] = await tx.select().from(transactions).where(eq(transactions.id, id));
     if (!old) throw new Error(`Transaction ${id} not found`);
@@ -126,8 +124,7 @@ export async function updateTransaction(id: number, input: NewTransactionInput):
  * existed. Deliberate scope choice for consistency with create/edit, which also only validate
  * the current end-state, not a full running-balance-over-time replay.
  */
-export async function deleteTransaction(id: number): Promise<void> {
-  const db = getDb();
+export async function deleteTransaction(db: Db, id: number): Promise<void> {
   await db.transaction(async (tx) => {
     const [old] = await tx.select().from(transactions).where(eq(transactions.id, id));
     if (!old) return;
@@ -153,8 +150,7 @@ export type NewAccountInput = {
   openingBalance?: number;
 };
 
-export async function createAccount(input: NewAccountInput): Promise<void> {
-  const db = getDb();
+export async function createAccount(db: Db, input: NewAccountInput): Promise<void> {
   await db.insert(accounts).values({
     name: input.name,
     type: input.type,
@@ -169,8 +165,7 @@ export type UpdateAccountInput = Partial<NewAccountInput> & { isArchived?: boole
  * account is already negative (allowed while it was cash/card), flipping it to 'deposit' would
  * silently create an already-invalid deposit. Checked here, not just at transaction time.
  */
-export async function updateAccount(id: number, input: UpdateAccountInput): Promise<void> {
-  const db = getDb();
+export async function updateAccount(db: Db, id: number, input: UpdateAccountInput): Promise<void> {
   await db.transaction(async (tx) => {
     if (input.type === 'deposit') {
       const [row] = await tx.select().from(accountBalances).where(eq(accountBalances.accountId, id));
@@ -183,8 +178,7 @@ export async function updateAccount(id: number, input: UpdateAccountInput): Prom
   });
 }
 
-export async function upsertBudget(categoryId: number, month: string, plannedAmount: number): Promise<void> {
-  const db = getDb();
+export async function upsertBudget(db: Db, categoryId: number, month: string, plannedAmount: number): Promise<void> {
   await db
     .insert(budgets)
     .values({ categoryId, month, plannedAmount })
@@ -215,8 +209,7 @@ export type NewCategoryInput = {
   color?: string | null;
 };
 
-export async function createCategory(input: NewCategoryInput): Promise<{ id: number }> {
-  const db = getDb();
+export async function createCategory(db: Db, input: NewCategoryInput): Promise<{ id: number }> {
   const [row] = await db
     .insert(categories)
     .values({
@@ -237,8 +230,7 @@ export type UpdateCategoryInput = Partial<{
   isArchived: boolean;
 }>;
 
-export async function updateCategory(id: number, input: UpdateCategoryInput): Promise<void> {
-  const db = getDb();
+export async function updateCategory(db: Db, id: number, input: UpdateCategoryInput): Promise<void> {
   await db.update(categories).set(input).where(eq(categories.id, id));
 }
 
@@ -250,8 +242,7 @@ export async function updateCategory(id: number, input: UpdateCategoryInput): Pr
  * isSystem: a default category with zero history is just as safely deletable as a user-added
  * one; isSystem is purely informational elsewhere in the UI.
  */
-export async function deleteCategory(id: number): Promise<void> {
-  const db = getDb();
+export async function deleteCategory(db: Db, id: number): Promise<void> {
   await db.transaction(async (tx) => {
     const [txCountRow] = await tx
       .select({ count: sql<number>`COUNT(*)` })

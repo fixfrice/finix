@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { SectionList, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { getDb } from '../../../db/client';
 import { getAccountsWithBalances } from '../../../db/queries';
 import Money from '../../../shared/components/Money';
 import AccountRow from '../components/AccountRow';
@@ -15,7 +16,7 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const rows = await getAccountsWithBalances();
+    const rows = await getAccountsWithBalances(getDb());
     setAccounts(rows);
     setLoading(false);
   }, []);

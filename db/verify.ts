@@ -302,11 +302,11 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
 
   try {
     // --- seed idempotency ---
-    await seedDefaultCategories();
+    await seedDefaultCategories(getDb());
     const [{ count: firstCount }] = await db
       .select({ count: sql<number>`COUNT(*)` })
       .from(categories);
-    await seedDefaultCategories();
+    await seedDefaultCategories(getDb());
     const [{ count: secondCount }] = await db
       .select({ count: sql<number>`COUNT(*)` })
       .from(categories);
@@ -326,12 +326,12 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       .returning();
     depositId = depositAcc.id;
 
-    await createTransaction({ date: '2026-01-10', amount: 10000, type: 'income', accountId: depositId });
+    await createTransaction(getDb(), { date: '2026-01-10', amount: 10000, type: 'income', accountId: depositId });
     const [afterIncome] = await db.select().from(accountBalances).where(eq(accountBalances.accountId, depositId));
     check('create income on deposit succeeds', afterIncome?.balance === 10000, `balance = ${afterIncome?.balance} (expected 10000)`);
 
     const [expenseTx] = await (async () => {
-      await createTransaction({
+      await createTransaction(getDb(), {
         date: '2026-01-15',
         amount: 6000,
         type: 'expense',
@@ -345,7 +345,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
 
     let overdraftCreateBlocked = false;
     try {
-      await createTransaction({ date: '2026-01-16', amount: 999999999, type: 'expense', accountId: depositId });
+      await createTransaction(getDb(), { date: '2026-01-16', amount: 999999999, type: 'expense', accountId: depositId });
     } catch (e) {
       overdraftCreateBlocked = e instanceof InsufficientFundsError;
     }
@@ -358,7 +358,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
 
     let overdraftUpdateBlocked = false;
     try {
-      await updateTransaction(expenseTx.id, {
+      await updateTransaction(getDb(), expenseTx.id, {
         date: expenseTx.date,
         amount: 50000,
         type: 'expense',
@@ -381,7 +381,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       .where(and(eq(transactions.accountId, depositId), eq(transactions.type, 'income')));
     let deleteOldIncomeBlocked = false;
     try {
-      await deleteTransaction(incomeTx.id);
+      await deleteTransaction(getDb(), incomeTx.id);
     } catch (e) {
       deleteOldIncomeBlocked = e instanceof InsufficientFundsError;
     }
@@ -392,7 +392,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       `rejected=${deleteOldIncomeBlocked}, balance still ${afterBlockedDelete?.balance} (expected 4000, unchanged) -- the "used it already" edge case`
     );
 
-    await updateTransaction(expenseTx.id, {
+    await updateTransaction(getDb(), expenseTx.id, {
       date: expenseTx.date,
       amount: 2000,
       type: 'expense',
@@ -402,7 +402,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
     const [afterGoodUpdate] = await db.select().from(accountBalances).where(eq(accountBalances.accountId, depositId));
     check('update that stays within balance succeeds', afterGoodUpdate?.balance === 8000, `balance = ${afterGoodUpdate?.balance} (expected 8000)`);
 
-    await deleteTransaction(expenseTx.id);
+    await deleteTransaction(getDb(), expenseTx.id);
     const [afterGoodDelete] = await db.select().from(accountBalances).where(eq(accountBalances.accountId, depositId));
     check('deleting an expense (always safe) succeeds', afterGoodDelete?.balance === 10000, `balance = ${afterGoodDelete?.balance} (expected 10000)`);
 
@@ -412,11 +412,11 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       .values({ name: '__dl_test_negcash__', type: 'cash', openingBalance: 0 })
       .returning();
     negCashId = negCashAcc.id;
-    await createTransaction({ date: '2026-01-01', amount: 500, type: 'expense', accountId: negCashId, categoryId: productsCategory.id });
+    await createTransaction(getDb(), { date: '2026-01-01', amount: 500, type: 'expense', accountId: negCashId, categoryId: productsCategory.id });
 
     let typeChangeBlocked = false;
     try {
-      await updateAccount(negCashId, { type: 'deposit' });
+      await updateAccount(getDb(), negCashId, { type: 'deposit' });
     } catch (e) {
       typeChangeBlocked = e instanceof InsufficientFundsError;
     }
@@ -434,8 +434,8 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       .returning();
     queryCashId = queryCashAcc.id;
 
-    const netWorthBefore = await getNetWorth();
-    await createTransaction({
+    const netWorthBefore = await getNetWorth(getDb());
+    await createTransaction(getDb(), {
       date: '2026-02-10',
       amount: 7500,
       type: 'expense',
@@ -443,7 +443,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       categoryId: productsCategory.id,
       isUnplanned: true,
     });
-    await createTransaction({
+    await createTransaction(getDb(), {
       date: '2026-02-15',
       amount: 2500,
       type: 'expense',
@@ -454,14 +454,14 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
     const queryTxRows = await db.select().from(transactions).where(eq(transactions.accountId, queryCashId));
     queryTxIds = queryTxRows.map((r) => r.id);
 
-    const netWorthAfter = await getNetWorth();
+    const netWorthAfter = await getNetWorth(getDb());
     check(
       'getNetWorth reflects new expenses',
       netWorthAfter - netWorthBefore === -10000,
       `delta = ${netWorthAfter - netWorthBefore} (expected -10000)`
     );
 
-    const accountsWithBalances = await getAccountsWithBalances();
+    const accountsWithBalances = await getAccountsWithBalances(getDb());
     const queryCashRow = accountsWithBalances.find((a) => a.id === queryCashId);
     check(
       'getAccountsWithBalances reports the correct balance',
@@ -469,8 +469,8 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       `balance = ${queryCashRow?.balance} (expected -10000)`
     );
 
-    await upsertBudget(productsCategory.id, BUDGET_MONTH, 5000);
-    await upsertBudget(productsCategory.id, BUDGET_MONTH, 8000);
+    await upsertBudget(getDb(), productsCategory.id, BUDGET_MONTH, 5000);
+    await upsertBudget(getDb(), productsCategory.id, BUDGET_MONTH, 8000);
     budgetInserted = true;
     const budgetRows = await db
       .select()
@@ -482,7 +482,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       `${budgetRows.length} row(s), plannedAmount = ${budgetRows[0]?.plannedAmount} (expected 1 row, 8000)`
     );
 
-    const planVsActual = await getPlanVsActual(BUDGET_MONTH);
+    const planVsActual = await getPlanVsActual(getDb(), BUDGET_MONTH);
     const productsRow = planVsActual.find((r) => r.categoryId === productsCategory.id);
     check(
       'getPlanVsActual computes planned/actual/delta/unplanned correctly',
@@ -493,8 +493,8 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       `planned=${productsRow?.planned}, actual=${productsRow?.actual}, delta=${productsRow?.delta}, unplannedActual=${productsRow?.unplannedActual} (expected 8000/10000/2000/7500)`
     );
 
-    const monthTx = await getTransactionsForMonth({ month: BUDGET_MONTH, accountId: queryCashId });
-    const unplannedTx = await getTransactionsForMonth({ month: BUDGET_MONTH, unplannedOnly: true });
+    const monthTx = await getTransactionsForMonth(getDb(), { month: BUDGET_MONTH, accountId: queryCashId });
+    const unplannedTx = await getTransactionsForMonth(getDb(), { month: BUDGET_MONTH, unplannedOnly: true });
     check(
       'getTransactionsForMonth filters by account and unplanned-only',
       monthTx.length === 2 && unplannedTx.some((t) => t.accountId === queryCashId && t.amount === 7500),

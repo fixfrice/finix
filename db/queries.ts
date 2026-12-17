@@ -1,9 +1,8 @@
 import { eq, and, sql, desc } from 'drizzle-orm';
-import { getDb } from './client';
+import type { Db } from './types';
 import { accounts, categories, budgets, transactions, accountBalances } from './schema';
 
-export async function getCategories(opts?: { includeArchived?: boolean }) {
-  const db = getDb();
+export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
   if (opts?.includeArchived) {
     return db.select().from(categories).orderBy(categories.type, categories.sortOrder);
   }
@@ -19,8 +18,7 @@ export async function getCategories(opts?: { includeArchived?: boolean }) {
  * transaction history rather than a separately stored preference -- the ledger already encodes
  * it. Used to pre-select the transaction form's category picker for repeat entries.
  */
-export async function getLastUsedCategoryId(accountId: number, type: 'income' | 'expense'): Promise<number | null> {
-  const db = getDb();
+export async function getLastUsedCategoryId(db: Db, accountId: number, type: 'income' | 'expense'): Promise<number | null> {
   const [row] = await db
     .select({ categoryId: transactions.categoryId })
     .from(transactions)
@@ -30,8 +28,7 @@ export async function getLastUsedCategoryId(accountId: number, type: 'income' | 
   return row?.categoryId ?? null;
 }
 
-export async function getAccountsWithBalances() {
-  const db = getDb();
+export async function getAccountsWithBalances(db: Db) {
   return db
     .select({
       id: accounts.id,
@@ -45,8 +42,7 @@ export async function getAccountsWithBalances() {
     .where(eq(accounts.isArchived, false));
 }
 
-export async function getNetWorth(): Promise<number> {
-  const db = getDb();
+export async function getNetWorth(db: Db): Promise<number> {
   const [row] = await db
     .select({ total: sql<number>`COALESCE(SUM(${accountBalances.balance}), 0)` })
     .from(accountBalances)
@@ -64,8 +60,7 @@ export type PlanVsActualRow = {
   unplannedActual: number;
 };
 
-export async function getPlanVsActual(month: string): Promise<PlanVsActualRow[]> {
-  const db = getDb();
+export async function getPlanVsActual(db: Db, month: string): Promise<PlanVsActualRow[]> {
   const rows = await db
     .select({
       categoryId: categories.id,
@@ -92,8 +87,7 @@ export async function getPlanVsActual(month: string): Promise<PlanVsActualRow[]>
     .sort((a, b) => b.delta - a.delta);
 }
 
-export async function getUnplannedTotal(month: string): Promise<number> {
-  const db = getDb();
+export async function getUnplannedTotal(db: Db, month: string): Promise<number> {
   const [row] = await db
     .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
     .from(transactions)
@@ -113,8 +107,7 @@ export type TransactionFilters = {
   unplannedOnly?: boolean;
 };
 
-export async function getTransactionsForMonth(filters: TransactionFilters) {
-  const db = getDb();
+export async function getTransactionsForMonth(db: Db, filters: TransactionFilters) {
   const conditions = [];
   if (filters.month) {
     conditions.push(sql`strftime('%Y-%m', ${transactions.date}) = ${filters.month}`);

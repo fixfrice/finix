@@ -57,9 +57,9 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
     setSaving(true);
     try {
       if (isEdit) {
-        await updateAccount(id!, { name: name.trim(), type, openingBalance });
+        await updateAccount(getDb(), id!, { name: name.trim(), type, openingBalance });
       } else {
-        await createAccount({ name: name.trim(), type, openingBalance });
+        await createAccount(getDb(), { name: name.trim(), type, openingBalance });
       }
       navigation.goBack();
     } catch (e) {
