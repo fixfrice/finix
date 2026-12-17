@@ -6,7 +6,7 @@ import * as schema from '../../schema';
 import { applyPragmas, migrateWithForeignKeys } from '../../pragmas';
 import type { Db } from '../../types';
 
-const migrationsFolder = path.join(__dirname, '../../../drizzle');
+export const migrationsFolder = path.join(__dirname, '../../../drizzle');
 
 export function openTestSqlite(): Database.Database {
   const sqlite = new Database(':memory:');

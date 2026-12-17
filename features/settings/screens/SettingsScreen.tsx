@@ -11,6 +11,7 @@ import {
   verifyDataLayer,
 } from '../../../db/verify';
 import { exportBackup, importBackup } from '../../backup/backup';
+import { describeViolations } from '../../../db/pragmas';
 import { useThemeStore, type ThemeMode } from '../../../shared/store/useThemeStore';
 import type { SettingsStackScreenProps } from '../../../navigation/types';
 
@@ -88,6 +89,12 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
             const result = await importBackup();
             if (result.success) {
               setStatus(t('settings.importOk'));
+              if (result.violations.length > 0) {
+                Alert.alert(
+                  t('common.fkViolationsTitle', { count: result.violations.length }),
+                  `${t('common.fkViolationsHint')}\n\n${describeViolations(result.violations)}`
+                );
+              }
             } else {
               const detail = `${result.reason}${result.error ? ` — ${result.error}` : ''}`;
               setStatus(t('settings.importFailed', { detail }));

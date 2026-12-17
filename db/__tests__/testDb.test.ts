@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { createTestDb } from './helpers/testDb';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { createTestDb, migrationsFolder } from './helpers/testDb';
 import { accounts, categories, transactions } from '../schema';
 import { getAccountsWithBalances, getPlanVsActual } from '../queries';
 
@@ -10,7 +11,7 @@ describe('in-memory test db', () => {
       .all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type IN ('table','view') ORDER BY name`)
       .map((r) => r.name);
     expect(names).toEqual(expect.arrayContaining(['accounts', 'account_balances', 'budgets', 'categories', 'transactions']));
-    expect(db.all(sql`SELECT * FROM __drizzle_migrations`)).toHaveLength(2);
+    expect(db.all(sql`SELECT * FROM __drizzle_migrations`)).toHaveLength(readMigrationFiles({ migrationsFolder }).length);
   });
 
   it('runs app queries against the account_balances view', async () => {

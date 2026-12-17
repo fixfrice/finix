@@ -14,29 +14,27 @@ export function applyPragmas(exec: (statement: string) => void): void {
 
 export type ForeignKeyViolation = { table: string; rowid: number; parent: string; fkid: number };
 
-export class ForeignKeyViolationError extends Error {
-  violations: ForeignKeyViolation[];
-
-  constructor(violations: ForeignKeyViolation[]) {
-    super(`Foreign key violations: ${violations.map((v) => `${v.table}#${v.rowid} → ${v.parent}`).join(', ')}`);
-    this.name = 'ForeignKeyViolationError';
-    this.violations = violations;
-  }
-}
-
 /**
- * Runs migrations with foreign keys off, then re-checks every reference before turning them
- * back on. Drizzle rebuilds tables (create new → copy → drop old) inside its own transaction,
+ * Runs migrations with foreign keys off, turns them back on and returns every reference that
+ * is broken. Drizzle rebuilds tables (create new → copy → drop old) inside its own transaction,
  * where a migration's own `PRAGMA foreign_keys=OFF` is a no-op, so the drop would otherwise
  * cascade or fail. PRAGMA foreign_keys can only change outside a transaction, hence here.
+ *
+ * Violations are returned, not thrown: data written before foreign keys were enabled may hold
+ * them, and refusing to start would lock the user out of their own records. SQLite only
+ * enforces the keys on rows written from now on.
  */
-export async function migrateWithForeignKeys(db: Db, runMigrate: () => unknown): Promise<void> {
+export async function migrateWithForeignKeys(db: Db, runMigrate: () => unknown): Promise<ForeignKeyViolation[]> {
   db.run(sql`PRAGMA foreign_keys = OFF`);
   try {
     await runMigrate();
-    const violations = db.all<ForeignKeyViolation>(sql`PRAGMA foreign_key_check`);
-    if (violations.length > 0) throw new ForeignKeyViolationError(violations);
+    return db.all<ForeignKeyViolation>(sql`PRAGMA foreign_key_check`);
   } finally {
     db.run(sql`PRAGMA foreign_keys = ON`);
   }
+}
+
+/** One line per broken reference, e.g. "transactions #12 → accounts". */
+export function describeViolations(violations: ForeignKeyViolation[]): string {
+  return violations.map((v) => `${v.table} #${v.rowid} → ${v.parent}`).join('\n');
 }

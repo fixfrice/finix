@@ -6,11 +6,11 @@ import { NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Appearance, Text, View, useColorScheme } from 'react-native';
+import { Appearance, Button, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import migrations from './drizzle/migrations';
 import { getDb } from './db/client';
-import { migrateWithForeignKeys } from './db/pragmas';
+import { describeViolations, migrateWithForeignKeys, type ForeignKeyViolation } from './db/pragmas';
 import { seedDefaultCategories } from './db/seed';
 import { useThemeStore } from './shared/store/useThemeStore';
 import RootNavigator from './navigation/RootNavigator';
@@ -44,12 +44,13 @@ export default function App() {
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
   const [startupError, setStartupError] = useState<string | null>(null);
+  const [violations, setViolations] = useState<ForeignKeyViolation[]>([]);
   const resolvedScheme = useColorScheme();
 
   useEffect(() => {
     (async () => {
       try {
-        await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrations));
+        setViolations(await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrations)));
         await seedDefaultCategories(getDb());
         setReady(true);
       } catch (e) {
@@ -64,6 +65,23 @@ export default function App() {
         <Text className="text-center text-red-600 dark:text-red-400">
           {t('common.error')}: {startupError}
         </Text>
+      </View>
+    );
+  }
+
+  if (violations.length > 0) {
+    return (
+      <View className="flex-1 justify-center gap-4 bg-white p-6 dark:bg-slate-950">
+        <Text className="text-lg font-semibold text-gray-900 dark:text-slate-100">
+          {t('common.fkViolationsTitle', { count: violations.length })}
+        </Text>
+        <Text className="text-gray-600 dark:text-slate-400">{t('common.fkViolationsHint')}</Text>
+        <ScrollView className="max-h-64">
+          <Text selectable className="font-mono text-sm text-gray-800 dark:text-slate-200">
+            {describeViolations(violations)}
+          </Text>
+        </ScrollView>
+        <Button title={t('common.continue')} onPress={() => setViolations([])} />
       </View>
     );
   }

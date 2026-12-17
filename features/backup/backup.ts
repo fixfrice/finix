@@ -11,7 +11,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { Paths } from 'expo-file-system';
 import { getDb, getSqlite, IMPORT_SAFETY_DB_NAME } from '../../db/client';
-import { migrateWithForeignKeys } from '../../db/pragmas';
+import { migrateWithForeignKeys, type ForeignKeyViolation } from '../../db/pragmas';
 import migrationsBundle from '../../drizzle/migrations';
 import { stripFileScheme, dirname, basename, decideImportAction, runSafeReplaceSequence } from './backupLogic';
 
@@ -116,8 +116,10 @@ function confirmDestructiveImport(fileName: string): Promise<boolean> {
  * If the process is killed mid-way instead of throwing, the leftover safety backup is picked
  * up by recoverFromInterruptedImport() in db/client.ts on the next launch.
  * Exported so a test can drive the real restore step directly, without the document picker.
+ * Returns the restored data's broken foreign key references (see migrateWithForeignKeys).
  */
-export async function restoreFromBackupFile(pickedPath: string): Promise<void> {
+export async function restoreFromBackupFile(pickedPath: string): Promise<ForeignKeyViolation[]> {
+  let violations: ForeignKeyViolation[] = [];
   await runSafeReplaceSequence({
     backupCurrentToSafety: async () => {
       const safetyDb = openDatabaseSync(IMPORT_SAFETY_DB_NAME, { useNewConnection: true }, defaultDatabaseDirectory);
@@ -134,8 +136,7 @@ export async function restoreFromBackupFile(pickedPath: string): Promise<void> {
       }
     },
     migrateLive: async () => {
-      // A restored file may predate foreign keys; a violation fails here and rolls back to safety.
-      await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrationsBundle));
+      violations = await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrationsBundle));
     },
     restoreFromSafety: async () => {
       console.warn('[import] replace failed — restoring original database from safety backup');
@@ -151,10 +152,11 @@ export async function restoreFromBackupFile(pickedPath: string): Promise<void> {
       deleteDatabaseSync(IMPORT_SAFETY_DB_NAME, defaultDatabaseDirectory);
     },
   });
+  return violations;
 }
 
 export type ImportBackupResult =
-  | { success: true }
+  | { success: true; violations: ForeignKeyViolation[] }
   | {
       success: false;
       reason: 'cancelled' | 'invalid-file' | 'newer-app-required' | 'confirmation-declined' | 'replace-failed';
@@ -198,9 +200,9 @@ export async function importBackup(): Promise<ImportBackupResult> {
   }
 
   try {
-    await restoreFromBackupFile(pickedPath);
-    console.log('✅ [import] backup restored successfully');
-    return { success: true };
+    const violations = await restoreFromBackupFile(pickedPath);
+    console.log(`✅ [import] backup restored successfully, foreign key violations: ${violations.length}`);
+    return { success: true, violations };
   } catch (e) {
     console.log('❌ [import] failed, original database restored:', e);
     return { success: false, reason: 'replace-failed', error: String(e) };
