@@ -18,6 +18,7 @@ import {
 } from './writes';
 import { getPlanVsActual, getNetWorth, getAccountsWithBalances, getTransactionsForMonth } from './queries';
 import { seedDefaultCategories } from './seed';
+import { expectedSchemaObjects, missingSchemaObjects } from './schemaObjects';
 
 /**
  * Check (c): journal_mode must read back as "delete", not the expo-sqlite default "wal".
@@ -41,16 +42,11 @@ export function verifyForeignKeys(sqlite: SQLiteDatabase): boolean {
 }
 
 /**
- * Check (a): migrations actually ran — the four tables plus the account_balances view
- * exist, and __drizzle_migrations has at least one row recorded.
+ * Check (a): migrations actually ran — every table and view in db/schema.ts exists, and
+ * __drizzle_migrations has at least one row recorded.
  */
 export function verifyMigrations(sqlite: SQLiteDatabase): boolean {
-  const rows = sqlite.getAllSync<{ name: string }>(
-    `SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name;`
-  );
-  const names = rows.map((r) => r.name);
-  const expected = ['account_balances', 'accounts', 'budgets', 'categories', 'transactions'];
-  const missing = expected.filter((e) => !names.includes(e));
+  const missing = missingSchemaObjects(getDb());
 
   let migrationCount = 0;
   let migrationsTableError: unknown = null;
@@ -62,7 +58,7 @@ export function verifyMigrations(sqlite: SQLiteDatabase): boolean {
   }
 
   console.log(
-    `${missing.length === 0 ? '✅' : '❌'} [schema] tables/views found: [${names.join(', ')}]` +
+    `${missing.length === 0 ? '✅' : '❌'} [schema] expected: [${expectedSchemaObjects().join(', ')}]` +
       (missing.length ? ` — MISSING: [${missing.join(', ')}]` : '')
   );
   if (migrationsTableError) {
