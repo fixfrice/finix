@@ -13,6 +13,7 @@
     "babel-preset-expo": "~57.0.0",
     "drizzle-orm": "^0.45.2",
     "expo": "~57.0.24",
+    "expo-dev-client": "~57.0.22",
     "expo-document-picker": "~57.0.2",
     "expo-file-system": "~57.0.7",
     "expo-localization": "~57.0.2",
@@ -45,8 +46,17 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
+    "android:usb": "adb reverse tcp:8081 tcp:8081 && expo start --dev-client",
     "web": "expo start --web",
     "test": "jest"
   },
-  "private": true
+  "private": true,
+  "allowScripts": {
+    "@shopify/react-native-skia@2.6.2": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.18.20": true,
+    "@parcel/watcher@2.6.0": true,
+    "unrs-resolver@1.12.2": true
+  }
 }
