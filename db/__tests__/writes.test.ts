@@ -1,7 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { createTestDb } from './helpers/testDb';
 import { accounts, categories, transactions } from '../schema';
-import { createTransaction, deleteTransaction, updateTransaction, InsufficientFundsError } from '../writes';
+import {
+  createTransaction,
+  deleteTransaction,
+  updateTransaction,
+  InsufficientFundsError,
+  SameAccountTransferError,
+} from '../writes';
 import { seedDefaultCategories } from '../seed';
 import type { Db } from '../types';
 
@@ -42,6 +48,18 @@ describe('writes run atomically', () => {
 
     await deleteTransaction(db, tx.id);
     expect(rowsOn(db, card.id)).toHaveLength(0);
+  });
+
+  it('rejects a transfer to the same account on create and update', async () => {
+    const { db, card, deposit } = await setup();
+    const sameAccount = { date: '2026-03-01', amount: 100, type: 'transfer' as const, accountId: card.id, toAccountId: card.id };
+    await expect(createTransaction(db, sameAccount)).rejects.toBeInstanceOf(SameAccountTransferError);
+    expect(rowsOn(db, card.id)).toHaveLength(0);
+
+    await createTransaction(db, { ...sameAccount, toAccountId: deposit.id });
+    const [tx] = rowsOn(db, card.id);
+    await expect(updateTransaction(db, tx.id, sameAccount)).rejects.toBeInstanceOf(SameAccountTransferError);
+    expect(db.select().from(transactions).where(eq(transactions.id, tx.id)).get()).toMatchObject({ toAccountId: deposit.id });
   });
 
   it('seeds default categories once', async () => {

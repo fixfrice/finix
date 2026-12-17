@@ -16,6 +16,13 @@ export class InsufficientFundsError extends Error {
   }
 }
 
+export class SameAccountTransferError extends Error {
+  constructor(accountId: number) {
+    super(`Transfer from account ${accountId} to itself`);
+    this.name = 'SameAccountTransferError';
+  }
+}
+
 // Transaction callbacks must stay synchronous (.get/.all/.run, no await): both drivers run
 // begin → callback → commit synchronously, so anything after an await would land outside it.
 type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -49,7 +56,14 @@ export type NewTransactionInput = {
   note?: string | null;
 };
 
+function assertDistinctTransferAccounts(input: NewTransactionInput): void {
+  if (input.type === 'transfer' && input.toAccountId === input.accountId) {
+    throw new SameAccountTransferError(input.accountId);
+  }
+}
+
 export async function createTransaction(db: Db, input: NewTransactionInput): Promise<void> {
+  assertDistinctTransferAccounts(input);
   db.transaction((tx) => {
     const effect: TransactionEffectInput = {
       type: input.type,
@@ -76,6 +90,7 @@ export async function createTransaction(db: Db, input: NewTransactionInput): Pro
 }
 
 export async function updateTransaction(db: Db, id: number, input: NewTransactionInput): Promise<void> {
+  assertDistinctTransferAccounts(input);
   db.transaction((tx) => {
     const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
     if (!old) throw new Error(`Transaction ${id} not found`);
