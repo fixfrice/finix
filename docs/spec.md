@@ -102,6 +102,7 @@ Jest работает в Node без SQLite, поэтому сейчас тес�
 - `deposit_terms`: account_id, opened_at, matures_at (необязательно), capitalization (`monthly | none`), accrual_day (день начисления), can_withdraw, min_balance (необязательно).
 - `deposit_rates`: account_id, annual_rate (номинальная, в базисных пунктах — целое число), valid_from. Это история, потому что банк меняет ставку.
 - Переводы: уже есть одной записью account_id → to_account_id, оставляем как есть — баланс, бюджеты и форма на ней работают. Пополнение и снятие депозита — обычный перевод; история счёта показывает и входящие переводы (Этап 0).
+- Индекс `idx_tx_to_account` по `transactions.to_account_id` — в первой миграции этапа: фильтр истории счёта идёт по `account_id OR to_account_id`, и без индекса это полный скан.
 - Условия депозита проверяются при записи: `can_withdraw = false` запрещает снятие, `min_balance` — снятие ниже порога. Место — `assertAccountCanAbsorb` в db/writes.ts, где уже проверяется, что депозит не уходит в минус.
 - Начисления: транзакция-доход категории «Проценты по депозиту» с source = 'interest' и уникальным ключом (account_id, period). Повторный запуск дубликатов не создаёт.
 
