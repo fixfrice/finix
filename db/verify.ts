@@ -93,29 +93,31 @@ export async function verifyAccountBalancesView(
   let unexpectedError: unknown = null;
 
   try {
-    await db.transaction(async (tx) => {
-      const [acc] = await tx
+    db.transaction((tx) => {
+      const acc = tx
         .insert(accounts)
         .values({ name: '__verify_test_account__', type: 'cash', openingBalance: OPENING })
-        .returning();
+        .returning()
+        .get();
 
-      await tx.insert(transactions).values({
+      tx.insert(transactions).values({
         date: '2026-01-01',
         amount: INCOME,
         type: 'income',
         accountId: acc.id,
-      });
-      await tx.insert(transactions).values({
+      }).run();
+      tx.insert(transactions).values({
         date: '2026-01-02',
         amount: EXPENSE,
         type: 'expense',
         accountId: acc.id,
-      });
+      }).run();
 
-      const [row] = await tx
+      const row = tx
         .select()
         .from(accountBalances)
-        .where(eq(accountBalances.accountId, acc.id));
+        .where(eq(accountBalances.accountId, acc.id))
+        .get();
 
       throw new RollbackProbe(row?.balance ?? null);
     });

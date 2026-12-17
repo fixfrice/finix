@@ -16,6 +16,8 @@ export class InsufficientFundsError extends Error {
   }
 }
 
+// Transaction callbacks must stay synchronous (.get/.all/.run, no await): both drivers run
+// begin → callback → commit synchronously, so anything after an await would land outside it.
 type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /**
@@ -23,13 +25,13 @@ type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
  * negative -- a card going negative just means credit debt). Skips the check entirely for
  * a non-negative net effect, since that can never cause an overdraft.
  */
-async function assertAccountCanAbsorb(tx: DbTx, accountId: number, netEffect: number): Promise<void> {
+function assertAccountCanAbsorb(tx: DbTx, accountId: number, netEffect: number): void {
   if (netEffect >= 0) return;
 
-  const [account] = await tx.select().from(accounts).where(eq(accounts.id, accountId));
+  const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
   if (!account || account.type !== 'deposit') return;
 
-  const [row] = await tx.select().from(accountBalances).where(eq(accountBalances.accountId, accountId));
+  const row = tx.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get();
   const projected = (row?.balance ?? 0) + netEffect;
   if (projected < 0) {
     throw new InsufficientFundsError(accountId, projected);
@@ -48,7 +50,7 @@ export type NewTransactionInput = {
 };
 
 export async function createTransaction(db: Db, input: NewTransactionInput): Promise<void> {
-  await db.transaction(async (tx) => {
+  db.transaction((tx) => {
     const effect: TransactionEffectInput = {
       type: input.type,
       amount: input.amount,
@@ -57,10 +59,10 @@ export async function createTransaction(db: Db, input: NewTransactionInput): Pro
     };
 
     for (const accountId of touchedAccountIds(effect)) {
-      await assertAccountCanAbsorb(tx, accountId, signedEffectOnAccount(effect, accountId));
+      assertAccountCanAbsorb(tx, accountId, signedEffectOnAccount(effect, accountId));
     }
 
-    await tx.insert(transactions).values({
+    tx.insert(transactions).values({
       date: input.date,
       amount: input.amount,
       type: input.type,
@@ -69,13 +71,13 @@ export async function createTransaction(db: Db, input: NewTransactionInput): Pro
       toAccountId: input.toAccountId ?? null,
       isUnplanned: input.isUnplanned ?? false,
       note: input.note ?? null,
-    });
+    }).run();
   });
 }
 
 export async function updateTransaction(db: Db, id: number, input: NewTransactionInput): Promise<void> {
-  await db.transaction(async (tx) => {
-    const [old] = await tx.select().from(transactions).where(eq(transactions.id, id));
+  db.transaction((tx) => {
+    const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
     if (!old) throw new Error(`Transaction ${id} not found`);
 
     const oldEffect: TransactionEffectInput = {
@@ -99,10 +101,10 @@ export async function updateTransaction(db: Db, id: number, input: NewTransactio
 
     for (const accountId of affectedAccountIds) {
       const netEffect = signedEffectOnAccount(newEffect, accountId) - signedEffectOnAccount(oldEffect, accountId);
-      await assertAccountCanAbsorb(tx, accountId, netEffect);
+      assertAccountCanAbsorb(tx, accountId, netEffect);
     }
 
-    await tx
+    tx
       .update(transactions)
       .set({
         date: input.date,
@@ -114,7 +116,8 @@ export async function updateTransaction(db: Db, id: number, input: NewTransactio
         isUnplanned: input.isUnplanned ?? false,
         note: input.note ?? null,
       })
-      .where(eq(transactions.id, id));
+      .where(eq(transactions.id, id))
+      .run();
   });
 }
 
@@ -125,8 +128,8 @@ export async function updateTransaction(db: Db, id: number, input: NewTransactio
  * the current end-state, not a full running-balance-over-time replay.
  */
 export async function deleteTransaction(db: Db, id: number): Promise<void> {
-  await db.transaction(async (tx) => {
-    const [old] = await tx.select().from(transactions).where(eq(transactions.id, id));
+  db.transaction((tx) => {
+    const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
     if (!old) return;
 
     const oldEffect: TransactionEffectInput = {
@@ -137,10 +140,10 @@ export async function deleteTransaction(db: Db, id: number): Promise<void> {
     };
 
     for (const accountId of touchedAccountIds(oldEffect)) {
-      await assertAccountCanAbsorb(tx, accountId, -signedEffectOnAccount(oldEffect, accountId));
+      assertAccountCanAbsorb(tx, accountId, -signedEffectOnAccount(oldEffect, accountId));
     }
 
-    await tx.delete(transactions).where(eq(transactions.id, id));
+    tx.delete(transactions).where(eq(transactions.id, id)).run();
   });
 }
 
@@ -166,15 +169,15 @@ export type UpdateAccountInput = Partial<NewAccountInput> & { isArchived?: boole
  * silently create an already-invalid deposit. Checked here, not just at transaction time.
  */
 export async function updateAccount(db: Db, id: number, input: UpdateAccountInput): Promise<void> {
-  await db.transaction(async (tx) => {
+  db.transaction((tx) => {
     if (input.type === 'deposit') {
-      const [row] = await tx.select().from(accountBalances).where(eq(accountBalances.accountId, id));
+      const row = tx.select().from(accountBalances).where(eq(accountBalances.accountId, id)).get();
       const balance = row?.balance ?? 0;
       if (balance < 0) {
         throw new InsufficientFundsError(id, balance);
       }
     }
-    await tx.update(accounts).set(input).where(eq(accounts.id, id));
+    tx.update(accounts).set(input).where(eq(accounts.id, id)).run();
   });
 }
 
@@ -243,15 +246,17 @@ export async function updateCategory(db: Db, id: number, input: UpdateCategoryIn
  * one; isSystem is purely informational elsewhere in the UI.
  */
 export async function deleteCategory(db: Db, id: number): Promise<void> {
-  await db.transaction(async (tx) => {
-    const [txCountRow] = await tx
+  db.transaction((tx) => {
+    const txCountRow = tx
       .select({ count: sql<number>`COUNT(*)` })
       .from(transactions)
-      .where(eq(transactions.categoryId, id));
-    const [budgetCountRow] = await tx
+      .where(eq(transactions.categoryId, id))
+      .get();
+    const budgetCountRow = tx
       .select({ count: sql<number>`COUNT(*)` })
       .from(budgets)
-      .where(eq(budgets.categoryId, id));
+      .where(eq(budgets.categoryId, id))
+      .get();
 
     const transactionCount = txCountRow?.count ?? 0;
     const budgetCount = budgetCountRow?.count ?? 0;
@@ -260,6 +265,6 @@ export async function deleteCategory(db: Db, id: number): Promise<void> {
       throw new CategoryInUseError(id, transactionCount, budgetCount);
     }
 
-    await tx.delete(categories).where(eq(categories.id, id));
+    tx.delete(categories).where(eq(categories.id, id)).run();
   });
 }
