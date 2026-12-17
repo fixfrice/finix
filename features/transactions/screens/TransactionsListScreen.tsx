@@ -109,15 +109,18 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
       <SectionList
         sections={sections}
         keyExtractor={(item) => `tx-${item.id}`}
-        renderItem={({ item }) => (
-          <TransactionRow
-            label={labelFor(item)}
-            amount={displayAmount(item, accountId)}
-            colorBySign={item.type !== 'transfer' || accountId !== null}
-            isUnplanned={item.isUnplanned}
-            onPress={() => navigation.navigate('TransactionForm', { id: item.id })}
-          />
-        )}
+        renderItem={({ item }) => {
+          const { value, signed } = displayAmount(item, accountId);
+          return (
+            <TransactionRow
+              label={labelFor(item)}
+              amount={value}
+              colorBySign={signed}
+              isUnplanned={item.isUnplanned}
+              onPress={() => navigation.navigate('TransactionForm', { id: item.id })}
+            />
+          );
+        }}
         renderSectionHeader={({ section }) => (
           <Text className="bg-gray-50 px-4 py-2 text-xs font-semibold uppercase text-gray-500 dark:bg-gray-900 dark:text-gray-400">
             {section.title}
