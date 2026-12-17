@@ -10,6 +10,7 @@ import { Appearance, Text, View, useColorScheme } from 'react-native';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import migrations from './drizzle/migrations';
 import { getDb } from './db/client';
+import { migrateWithForeignKeys } from './db/pragmas';
 import { seedDefaultCategories } from './db/seed';
 import { useThemeStore } from './shared/store/useThemeStore';
 import RootNavigator from './navigation/RootNavigator';
@@ -48,7 +49,7 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        await migrate(getDb(), migrations);
+        await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrations));
         await seedDefaultCategories(getDb());
         setReady(true);
       } catch (e) {

@@ -4,8 +4,8 @@ import { accounts, categories, transactions } from '../schema';
 import { getAccountsWithBalances, getPlanVsActual } from '../queries';
 
 describe('in-memory test db', () => {
-  it('applies every migration from drizzle/', () => {
-    const db = createTestDb();
+  it('applies every migration from drizzle/', async () => {
+    const db = await createTestDb();
     const names = db
       .all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type IN ('table','view') ORDER BY name`)
       .map((r) => r.name);
@@ -14,7 +14,7 @@ describe('in-memory test db', () => {
   });
 
   it('runs app queries against the account_balances view', async () => {
-    const db = createTestDb();
+    const db = await createTestDb();
     const [card] = db.insert(accounts).values({ name: 'Card', type: 'card', openingBalance: 10_000 }).returning().all();
     const [food] = db.insert(categories).values({ name: 'Food', type: 'expense' }).returning().all();
     db.insert(transactions)

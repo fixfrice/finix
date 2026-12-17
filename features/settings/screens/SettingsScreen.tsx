@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getDb, getSqlite } from '../../../db/client';
 import {
   verifyJournalMode,
+  verifyForeignKeys,
   verifyMigrations,
   verifyAccountBalancesView,
   verifyBackupRoundTrip,
@@ -109,13 +110,14 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
               onPress={async () => {
                 const sqlite = getSqlite();
                 const journalOk = verifyJournalMode(sqlite);
+                const foreignKeysOk = verifyForeignKeys(sqlite);
                 const migrationsOk = verifyMigrations(sqlite);
                 const viewOk = await verifyAccountBalancesView(getDb());
-                const pass = journalOk && migrationsOk && viewOk;
+                const pass = journalOk && foreignKeysOk && migrationsOk && viewOk;
                 setStatus(pass ? 'Basic checks: PASS' : 'Basic checks: FAIL — see console');
                 Alert.alert(
                   pass ? 'Basic checks: PASS' : 'Basic checks: FAIL',
-                  `journal_mode: ${journalOk ? 'OK' : 'FAIL'}\nmigrations: ${migrationsOk ? 'OK' : 'FAIL'}\naccount_balances view: ${viewOk ? 'OK' : 'FAIL'}`
+                  `journal_mode: ${journalOk ? 'OK' : 'FAIL'}\nforeign_keys: ${foreignKeysOk ? 'OK' : 'FAIL'}\nmigrations: ${migrationsOk ? 'OK' : 'FAIL'}\naccount_balances view: ${viewOk ? 'OK' : 'FAIL'}`
                 );
               }}
             />

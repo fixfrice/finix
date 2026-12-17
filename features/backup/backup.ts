@@ -11,6 +11,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { Paths } from 'expo-file-system';
 import { getDb, getSqlite, IMPORT_SAFETY_DB_NAME } from '../../db/client';
+import { migrateWithForeignKeys } from '../../db/pragmas';
 import migrationsBundle from '../../drizzle/migrations';
 import { stripFileScheme, dirname, basename, decideImportAction, runSafeReplaceSequence } from './backupLogic';
 
@@ -133,7 +134,8 @@ export async function restoreFromBackupFile(pickedPath: string): Promise<void> {
       }
     },
     migrateLive: async () => {
-      await migrate(getDb(), migrationsBundle);
+      // A restored file may predate foreign keys; a violation fails here and rolls back to safety.
+      await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrationsBundle));
     },
     restoreFromSafety: async () => {
       console.warn('[import] replace failed — restoring original database from safety backup');

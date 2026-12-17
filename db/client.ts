@@ -7,6 +7,7 @@ import {
 } from 'expo-sqlite';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import * as schema from './schema';
+import { applyPragmas } from './pragmas';
 
 export const DB_NAME = 'fnix.db';
 export const IMPORT_SAFETY_DB_NAME = 'fnix.db.import-safety-backup';
@@ -60,11 +61,9 @@ function recoverFromInterruptedImport(): void {
 recoverFromInterruptedImport();
 
 function openLiveDatabase() {
-  // Must run before any other statement, on every launch: expo-sqlite defaults to WAL,
-  // which would leave a -wal sidecar file a raw file-copy backup could miss or that could
-  // hold uncommitted data at copy time. DELETE mode keeps everything in the single .db file.
+  // Must run before any other statement, on every launch.
   const instance = openDatabaseSync(DB_NAME);
-  instance.execSync('PRAGMA journal_mode = DELETE;');
+  applyPragmas((statement) => instance.execSync(statement));
   return instance;
 }
 

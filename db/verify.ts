@@ -32,6 +32,14 @@ export function verifyJournalMode(sqlite: SQLiteDatabase): boolean {
   return pass;
 }
 
+export function verifyForeignKeys(sqlite: SQLiteDatabase): boolean {
+  const enabled = sqlite.getFirstSync<{ foreign_keys: number }>('PRAGMA foreign_keys;')?.foreign_keys === 1;
+  const violations = sqlite.getAllSync('PRAGMA foreign_key_check;').length;
+  const pass = enabled && violations === 0;
+  console.log(`${pass ? '✅' : '❌'} [foreign_keys] enabled=${enabled}, violations=${violations}`);
+  return pass;
+}
+
 /**
  * Check (a): migrations actually ran — the four tables plus the account_balances view
  * exist, and __drizzle_migrations has at least one row recorded.

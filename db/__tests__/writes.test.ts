@@ -5,8 +5,8 @@ import { createTransaction, deleteTransaction, updateTransaction, InsufficientFu
 import { seedDefaultCategories } from '../seed';
 import type { Db } from '../types';
 
-function setup() {
-  const db = createTestDb();
+async function setup() {
+  const db = await createTestDb();
   const [card] = db.insert(accounts).values({ name: 'Card', type: 'card' }).returning().all();
   const [deposit] = db.insert(accounts).values({ name: 'Deposit', type: 'deposit' }).returning().all();
   return { db, card, deposit };
@@ -17,13 +17,13 @@ const rowsOn = (db: Db, accountId: number) =>
 
 describe('writes run atomically', () => {
   it('writes a transfer that the deposit can absorb', async () => {
-    const { db, card, deposit } = setup();
+    const { db, card, deposit } = await setup();
     await createTransaction(db, { date: '2026-03-01', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
     expect(rowsOn(db, card.id)).toHaveLength(1);
   });
 
   it('rejects a deposit overdraft and writes nothing', async () => {
-    const { db, deposit } = setup();
+    const { db, deposit } = await setup();
     await expect(
       createTransaction(db, { date: '2026-03-01', amount: 1, type: 'expense', accountId: deposit.id })
     ).rejects.toBeInstanceOf(InsufficientFundsError);
@@ -31,7 +31,7 @@ describe('writes run atomically', () => {
   });
 
   it('keeps the old row when an update would overdraw', async () => {
-    const { db, card, deposit } = setup();
+    const { db, card, deposit } = await setup();
     await createTransaction(db, { date: '2026-03-01', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
     const [tx] = rowsOn(db, card.id);
     // Reversing the transfer takes 1 000 out of a deposit that holds 1 000 → projected -1 000.
@@ -44,8 +44,8 @@ describe('writes run atomically', () => {
     expect(rowsOn(db, card.id)).toHaveLength(0);
   });
 
-  it('rolls back every statement when the transaction throws', () => {
-    const { db, card } = setup();
+  it('rolls back every statement when the transaction throws', async () => {
+    const { db, card } = await setup();
     expect(() =>
       db.transaction((tx) => {
         tx.insert(transactions).values({ date: '2026-03-01', amount: 1, type: 'income', accountId: card.id }).run();
@@ -56,7 +56,7 @@ describe('writes run atomically', () => {
   });
 
   it('seeds default categories once', async () => {
-    const db = createTestDb();
+    const db = await createTestDb();
     await seedDefaultCategories(db);
     await seedDefaultCategories(db);
     expect(db.select().from(categories).all()).toHaveLength(14);
