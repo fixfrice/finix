@@ -136,7 +136,8 @@ export async function restoreFromBackupFile(pickedPath: string): Promise<Foreign
       }
     },
     migrateLive: async () => {
-      violations = await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrationsBundle));
+      // backupDatabaseSync copies rows without checking keys, so the restored data is always checked.
+      violations = await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrationsBundle), { force: true });
     },
     restoreFromSafety: async () => {
       console.warn('[import] replace failed — restoring original database from safety backup');

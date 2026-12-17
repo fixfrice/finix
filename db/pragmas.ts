@@ -20,15 +20,27 @@ export type ForeignKeyViolation = { table: string; rowid: number; parent: string
  * where a migration's own `PRAGMA foreign_keys=OFF` is a no-op, so the drop would otherwise
  * cascade or fail. PRAGMA foreign_keys can only change outside a transaction, hence here.
  *
- * Violations are returned, not thrown: data written before foreign keys were enabled may hold
- * them, and refusing to start would lock the user out of their own records. SQLite only
- * enforces the keys on rows written from now on.
+ * With foreign keys on, only a migration or a restored file can bring in a broken reference, so
+ * the full-table check runs only when the migration count differs from the one last checked
+ * clean (kept in PRAGMA user_version; 0 on databases from before foreign keys) or on `force`.
+ * Violations are returned, not thrown: refusing to start would lock the user out of their own
+ * records. While any remain, user_version is not advanced, so every launch reports them again.
  */
-export async function migrateWithForeignKeys(db: Db, runMigrate: () => unknown): Promise<ForeignKeyViolation[]> {
+export async function migrateWithForeignKeys(
+  db: Db,
+  runMigrate: () => unknown,
+  { force = false }: { force?: boolean } = {}
+): Promise<ForeignKeyViolation[]> {
   db.run(sql`PRAGMA foreign_keys = OFF`);
   try {
     await runMigrate();
-    return db.all<ForeignKeyViolation>(sql`PRAGMA foreign_key_check`);
+    const migrations = db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM __drizzle_migrations`)?.n ?? 0;
+    const checked = db.get<{ user_version: number }>(sql`PRAGMA user_version`)?.user_version;
+    if (!force && checked === migrations) return [];
+
+    const violations = db.all<ForeignKeyViolation>(sql`PRAGMA foreign_key_check`);
+    if (violations.length === 0) db.run(sql.raw(`PRAGMA user_version = ${migrations}`));
+    return violations;
   } finally {
     db.run(sql`PRAGMA foreign_keys = ON`);
   }
