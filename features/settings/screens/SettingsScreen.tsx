@@ -127,7 +127,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
                 const sqlite = getSqlite();
                 const journalOk = verifyJournalMode(sqlite);
                 const foreignKeysOk = verifyForeignKeys(sqlite);
-                const migrationsOk = verifyMigrations(sqlite);
+                const migrationsOk = verifyMigrations(getDb());
                 const viewOk = await verifyAccountBalancesView(getDb());
                 const pass = journalOk && foreignKeysOk && migrationsOk && viewOk;
                 setStatus(pass ? 'Basic checks: PASS' : 'Basic checks: FAIL — see console');

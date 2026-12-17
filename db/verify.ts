@@ -18,7 +18,8 @@ import {
 } from './writes';
 import { getPlanVsActual, getNetWorth, getAccountsWithBalances, getTransactionsForMonth } from './queries';
 import { seedDefaultCategories } from './seed';
-import { expectedSchemaObjects, missingSchemaObjects } from './schemaObjects';
+import { expectedSchemaObjects, migrationStatus } from './schemaObjects';
+import type { Db } from './types';
 
 /**
  * Check (c): journal_mode must read back as "delete", not the expo-sqlite default "wal".
@@ -45,29 +46,16 @@ export function verifyForeignKeys(sqlite: SQLiteDatabase): boolean {
  * Check (a): migrations actually ran — every table and view in db/schema.ts exists, and
  * __drizzle_migrations has at least one row recorded.
  */
-export function verifyMigrations(sqlite: SQLiteDatabase): boolean {
-  const missing = missingSchemaObjects(getDb());
-
-  let migrationCount = 0;
-  let migrationsTableError: unknown = null;
-  try {
-    const row = sqlite.getFirstSync<{ count: number }>('SELECT COUNT(*) as count FROM __drizzle_migrations;');
-    migrationCount = row?.count ?? 0;
-  } catch (e) {
-    migrationsTableError = e;
-  }
+export function verifyMigrations(db: Db): boolean {
+  const { missing, applied } = migrationStatus(db);
 
   console.log(
     `${missing.length === 0 ? '✅' : '❌'} [schema] expected: [${expectedSchemaObjects().join(', ')}]` +
       (missing.length ? ` — MISSING: [${missing.join(', ')}]` : '')
   );
-  if (migrationsTableError) {
-    console.log('❌ [migrations] __drizzle_migrations table not found:', migrationsTableError);
-  } else {
-    console.log(`${migrationCount > 0 ? '✅' : '❌'} [migrations] __drizzle_migrations row count: ${migrationCount}`);
-  }
+  console.log(`${applied > 0 ? '✅' : '❌'} [migrations] __drizzle_migrations row count: ${applied}`);
 
-  return missing.length === 0 && migrationCount > 0;
+  return missing.length === 0 && applied > 0;
 }
 
 // Thrown deliberately inside the probe transaction below to force a rollback
