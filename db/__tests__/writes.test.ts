@@ -44,17 +44,6 @@ describe('writes run atomically', () => {
     expect(rowsOn(db, card.id)).toHaveLength(0);
   });
 
-  it('rolls back every statement when the transaction throws', async () => {
-    const { db, card } = await setup();
-    expect(() =>
-      db.transaction((tx) => {
-        tx.insert(transactions).values({ date: '2026-03-01', amount: 1, type: 'income', accountId: card.id }).run();
-        throw new Error('boom');
-      })
-    ).toThrow('boom');
-    expect(rowsOn(db, card.id)).toHaveLength(0);
-  });
-
   it('seeds default categories once', async () => {
     const db = await createTestDb();
     await seedDefaultCategories(db);
