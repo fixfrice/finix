@@ -1,18 +1,15 @@
 import { Text, TouchableOpacity, View } from 'react-native';
 import Money from '../../../shared/components/Money';
-import type { TransactionType } from './TransactionTypeSegmented';
 
 type TransactionRowProps = {
   label: string;
   amount: number;
-  type: TransactionType;
+  colorBySign: boolean;
   isUnplanned: boolean;
   onPress: () => void;
 };
 
-export default function TransactionRow({ label, amount, type, isUnplanned, onPress }: TransactionRowProps) {
-  const displayAmount = type === 'income' ? amount : type === 'expense' ? -amount : amount;
-
+export default function TransactionRow({ label, amount, colorBySign, isUnplanned, onPress }: TransactionRowProps) {
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -26,7 +23,7 @@ export default function TransactionRow({ label, amount, type, isUnplanned, onPre
           </View>
         ) : null}
       </View>
-      <Money value={displayAmount} colorBySign={type !== 'transfer'} className="text-base font-medium" />
+      <Money value={amount} colorBySign={colorBySign} className="text-base font-medium" />
     </TouchableOpacity>
   );
 }

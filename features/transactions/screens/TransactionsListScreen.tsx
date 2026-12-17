@@ -6,6 +6,7 @@ import { getDb } from '../../../db/client';
 import { getTransactionsForMonth, getAccountsWithBalances, getCategories } from '../../../db/queries';
 import MonthSelector from '../../../shared/components/MonthSelector';
 import TransactionRow from '../components/TransactionRow';
+import { displayAmount } from '../displayAmount';
 import { useSelectedMonthStore } from '../../../shared/store/useSelectedMonthStore';
 import { useTransactionFiltersStore } from '../store/useTransactionFiltersStore';
 import type { TransactionsStackScreenProps } from '../../../navigation/types';
@@ -111,8 +112,8 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
         renderItem={({ item }) => (
           <TransactionRow
             label={labelFor(item)}
-            amount={item.amount}
-            type={item.type}
+            amount={displayAmount(item, accountId)}
+            colorBySign={item.type !== 'transfer' || accountId !== null}
             isUnplanned={item.isUnplanned}
             onPress={() => navigation.navigate('TransactionForm', { id: item.id })}
           />

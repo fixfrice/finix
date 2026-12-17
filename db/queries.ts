@@ -1,4 +1,4 @@
-import { eq, and, sql, desc } from 'drizzle-orm';
+import { eq, and, or, sql, desc } from 'drizzle-orm';
 import type { Db } from './types';
 import { accounts, categories, budgets, transactions, accountBalances } from './schema';
 
@@ -113,7 +113,7 @@ export async function getTransactionsForMonth(db: Db, filters: TransactionFilter
     conditions.push(sql`strftime('%Y-%m', ${transactions.date}) = ${filters.month}`);
   }
   if (filters.accountId != null) {
-    conditions.push(eq(transactions.accountId, filters.accountId));
+    conditions.push(or(eq(transactions.accountId, filters.accountId), eq(transactions.toAccountId, filters.accountId)));
   }
   if (filters.unplannedOnly) {
     conditions.push(eq(transactions.isUnplanned, true));
