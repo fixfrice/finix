@@ -109,6 +109,26 @@ describe('forecastToYearEnd', () => {
     expect(forecastToYearEnd({ ...t, maturesAt: '2026-06-01' }, rate15, opened, '2026-12-01')).toBe(0);
   });
 
+  describe('with an accrual day other than the 1st', () => {
+    const on15th = { ...terms, openedAt: '2026-01-15', accrualDay: 15 };
+    const events = [{ date: '2026-01-15', amount: MILLION }];
+
+    it('counts the tail from the last accrual to 1 January', () => {
+      // 15 December → 1 January: 17 days
+      expect(forecastToYearEnd({ ...on15th, capitalization: 'none' }, rate15, events, '2026-12-20')).toBe(698_630);
+    });
+
+    it('compounds the current period into the tail', () => {
+      // 15 November → 15 December, 30 days: 1 232 877; then 17 days on 1 000 000 ₸ + that
+      expect(forecastToYearEnd(on15th, rate15, events, '2026-12-10')).toBe(1_232_877 + 707_243);
+    });
+
+    it('cuts the tail at a maturity before the year ends', () => {
+      // 15 December → 25 December: 10 days
+      expect(forecastToYearEnd({ ...on15th, capitalization: 'none', maturesAt: '2026-12-25' }, rate15, events, '2026-12-20')).toBe(410_959);
+    });
+  });
+
   it('counts passed days with the balance they had, and ignores movements after today', () => {
     const t = { ...terms, openedAt: '2026-01-01', capitalization: 'none' as const };
     const events = [
