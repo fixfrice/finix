@@ -17,7 +17,7 @@ export const palette = {
     expense: '#f87171', // red-400
   },
   light: {
-    background: '#ffffff',
+    background: '#f4f6fd',
     surface: '#f9fafb', // gray-50
     card: '#ffffff',
     border: '#e5e7eb', // gray-200
