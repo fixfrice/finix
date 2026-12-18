@@ -44,6 +44,33 @@ describe('deposit terms on write', () => {
     expect(await reasonOf(updateTransaction(db, topUp.id, reversed, TODAY))).toBe('no-withdrawal');
   });
 
+  // Correcting a top-up or the opening balance fixes data, it is not a withdrawal.
+  it('lets a top-up be lowered or deleted and the opening balance lowered when can_withdraw is off', async () => {
+    const { db, card, deposit, balanceOf } = await setup({ canWithdraw: false });
+    const [topUp] = db.select().from(transactions).where(eq(transactions.toAccountId, deposit.id)).all();
+
+    await updateTransaction(db, topUp.id, { date: '2026-03-01', amount: 4_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id }, TODAY);
+    expect(await balanceOf(deposit.id)).toBe(4_000);
+
+    await updateAccount(db, deposit.id, { openingBalance: 3_000 }, TODAY);
+    await updateAccount(db, deposit.id, { openingBalance: 1_000 }, TODAY);
+    expect(await balanceOf(deposit.id)).toBe(5_000);
+
+    await deleteTransaction(db, topUp.id, TODAY);
+    expect(await balanceOf(deposit.id)).toBe(1_000);
+  });
+
+  it('still refuses such a correction below zero or min_balance', async () => {
+    const { db, card, deposit, balanceOf } = await setup({ canWithdraw: false, minBalance: 4_000 });
+    const [topUp] = db.select().from(transactions).where(eq(transactions.toAccountId, deposit.id)).all();
+    const lowered = { date: '2026-03-01', amount: 3_000, type: 'transfer' as const, accountId: card.id, toAccountId: deposit.id };
+
+    expect(await reasonOf(updateTransaction(db, topUp.id, lowered, TODAY))).toBe('min-balance');
+    expect(await reasonOf(updateAccount(db, deposit.id, { openingBalance: -7_000 }, TODAY))).toBe('min-balance');
+    await expect(updateAccount(db, deposit.id, { openingBalance: -20_000 }, TODAY)).rejects.toBeInstanceOf(InsufficientFundsError);
+    expect(await balanceOf(deposit.id)).toBe(10_000);
+  });
+
   // Maturity is judged by today, not by the date the write carries.
   it('allows withdrawing everything once the deposit has matured', async () => {
     const { deposit, withdraw, balanceOf } = await setup({ canWithdraw: false, minBalance: 5_000, maturesAt: '2026-03-05' });
