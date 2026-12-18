@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type TypeFilter = 'all' | 'expense' | 'income';
+export type TypeFilter = 'all' | 'expense' | 'income' | 'transfer';
 
 type TransactionFiltersState = {
   accountId: number | null;

@@ -138,6 +138,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
     { value: 'all', label: t('transactions.filterAll') },
     { value: 'expense', label: t('transactions.filterExpense'), icon: 'arrow-down' },
     { value: 'income', label: t('transactions.filterIncome'), icon: 'arrow-up' },
+    { value: 'transfer', label: t('transactions.filterTransfer'), icon: 'swap-horizontal' },
   ];
 
   const header = (
