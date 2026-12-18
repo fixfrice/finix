@@ -6,7 +6,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Appearance, Text, View, useColorScheme } from 'react-native';
+import { AppState, Appearance, Text, View, useColorScheme } from 'react-native';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import migrations from './drizzle/migrations';
 import { getDb } from './db/client';
@@ -43,6 +43,15 @@ function ThemeSync() {
   return null;
 }
 
+/** Catches interest up to today; a failure is only logged and retried on the next run or write. */
+function catchUpInterest(): void {
+  try {
+    accrueDeposits(getDb(), currentDate());
+  } catch (e) {
+    console.warn('[interest] accrual failed', e);
+  }
+}
+
 export default function App() {
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
@@ -55,18 +64,22 @@ export default function App() {
         const violations = await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrations));
         useIntegrityStore.getState().setViolations(violations);
         await seedDefaultCategories(getDb());
-        try {
-          accrueDeposits(getDb(), currentDate());
-        } catch (e) {
-          // Interest catches up on the next launch or write; never keep the user out over it.
-          console.warn('[interest] accrual failed', e);
-        }
+        catchUpInterest();
         setReady(true);
       } catch (e) {
         setStartupError(String(e));
       }
     })();
   }, []);
+
+  // An app left open past an accrual date catches up when the user comes back to it.
+  useEffect(() => {
+    if (!ready) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') catchUpInterest();
+    });
+    return () => subscription.remove();
+  }, [ready]);
 
   if (startupError) {
     return (
