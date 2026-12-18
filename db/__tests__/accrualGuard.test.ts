@@ -26,14 +26,14 @@ describe('interest recomputation on write', () => {
   );
 
   it('happens only in guardedWrite, in the definition and in the catch-up that reports violations', () => {
-    expect(callers).toEqual({ 'db/interest.ts': 1, 'db/writes.ts': 1, 'features/deposits/catchUp.ts': 1 });
+    expect(callers).toEqual({ 'db/interest.ts': 1, 'db/writes.ts': 2, 'features/deposits/catchUp.ts': 1 });
   });
 
   it('is followed by the balance check inside guardedWrite', () => {
     const writes = read(join(ROOT, 'db', 'writes.ts'));
     const start = writes.indexOf('function guardedWrite(');
     const body = writes.slice(start, writes.indexOf('\n}\n', start));
-    expect(calls(body)).toBe(1);
+    expect(calls(body)).toBe(2);
     expect(body.indexOf('accrueDeposits(')).toBeLessThan(body.indexOf('balanceOf(tx, accountId);\n    if (after'));
   });
 });

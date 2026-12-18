@@ -80,6 +80,22 @@ describe('createDeposit', () => {
     }
     expect(db.select().from(accounts).all()).toEqual(before);
   });
+
+  it('refuses a min_balance above the opening amount, creating nothing', async () => {
+    const { db, card } = await setup();
+    const initial = { amount: MILLION, fromAccountId: card.id };
+    const today = { ...terms, openedAt: TODAY }; // no interest yet
+
+    for (const input of [{ ...today, minBalance: MILLION + 1, initial }, { ...today, minBalance: 1 }]) {
+      const opening = createDeposit(db, { ...input, name: 'New' }, TODAY);
+      await expect(opening).rejects.toBeInstanceOf(DepositTermsError);
+      await expect(opening).rejects.toMatchObject({ reason: 'min-balance-above-balance' });
+    }
+    expect(db.select().from(accounts).where(eq(accounts.name, 'New')).all()).toEqual([]);
+    expect(db.select().from(transactions).all()).toEqual([]);
+
+    await createDeposit(db, { ...today, minBalance: MILLION, initial, name: 'Exactly' }, TODAY);
+  });
 });
 
 describe('setDepositTerms', () => {
@@ -92,6 +108,21 @@ describe('setDepositTerms', () => {
 
     await setDepositTerms(db, old.id, terms, TODAY);
     expect(firstAccrual(db, old.id)?.amount).toBe(JANUARY_15);
+  });
+
+  it('refuses a min_balance above what the deposit holds', async () => {
+    const { db, card } = await setup();
+    const old = db.insert(accounts).values({ name: 'Old', type: 'deposit' }).returning().get();
+    db.insert(transactions).values({ date: '2024-06-01', amount: MILLION, type: 'transfer', accountId: card.id, toAccountId: old.id }).run();
+
+    const today = { ...terms, openedAt: TODAY }; // no interest yet
+    await expect(setDepositTerms(db, old.id, { ...today, minBalance: MILLION + 1 }, TODAY)).rejects.toMatchObject({
+      reason: 'min-balance-above-balance',
+    });
+    expect(db.select().from(depositTerms).all()).toEqual([]);
+    expect(db.select().from(transactions).where(eq(transactions.source, 'interest')).all()).toEqual([]);
+
+    await setDepositTerms(db, old.id, { ...today, minBalance: MILLION }, TODAY);
   });
 
   it('refuses an account that already has terms or is not a deposit', async () => {

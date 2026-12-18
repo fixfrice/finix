@@ -30,7 +30,7 @@ export class SameAccountTransferError extends Error {
 export class DepositTermsError extends Error {
   constructor(
     public accountId: number,
-    public reason: 'no-withdrawal' | 'min-balance' | 'type-locked',
+    public reason: 'no-withdrawal' | 'min-balance' | 'min-balance-above-balance' | 'type-locked',
     public interestLost = 0
   ) {
     super(`Deposit ${accountId} terms forbid this write (${reason})`);
@@ -62,40 +62,54 @@ const interestPaid = (tx: DbTx, accountId: number) =>
     .get()?.total ?? 0;
 
 /**
- * Runs a write, recomputes the touched deposits' interest, then checks their balances. The check
- * has to come after the recomputation: a backdated withdrawal also takes back interest already
- * paid, so the balance ends lower than the write alone says. Throwing rolls the whole write back.
+ * Runs a write on up-to-date interest and checks the touched deposits after it:
+ * 1. accrue what is already due, so `before` is today's real balance and the catch-up cannot
+ *    hide a withdrawal in the same call;
+ * 2. write, then recompute: a backdated withdrawal also takes back interest already paid, so the
+ *    balance ends lower than the write alone says;
+ * 3. refuse when the write lowered a deposit's balance and it ends below zero or min_balance.
+ * Throwing rolls the whole write back.
  *
- * Only deposits are protected (cash/card may go negative -- that is credit debt), and only from
- * writes that lower their balance. `withdraws` is set when the write itself takes money out of
- * the account: then can_withdraw applies. Once the deposit has matured -- today, whatever date the
- * write carries, so a withdrawal dated at maturity cannot empty it early -- neither applies.
+ * Type and terms are read after the write, as the write leaves them. Only deposits are protected
+ * (cash/card may go negative -- that is credit debt). `withdraws` is set when the write itself
+ * takes money out of the account: then can_withdraw applies. Once the deposit has matured --
+ * today, whatever date the write carries, so a withdrawal dated at maturity cannot empty it
+ * early -- neither applies.
  */
 function guardedWrite(tx: DbTx, today: string, touches: Touch[], write: () => void): void {
-  const deposits = touches.flatMap(({ accountId, netEffect, withdraws }) => {
+  const ids = touches.map((t) => t.accountId);
+  accrueDeposits(tx, today, ids);
+  const before = new Map(ids.map((id) => [id, balanceOf(tx, id)]));
+
+  write();
+  // Measured after the write, so a hand edit of an accrual is the user's own change, not interest lost.
+  const interestWritten = new Map(ids.map((id) => [id, interestPaid(tx, id)]));
+  accrueDeposits(tx, today, ids);
+
+  for (const { accountId, netEffect, withdraws } of touches) {
     const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
-    if (account?.type !== 'deposit') return [];
+    if (account?.type !== 'deposit') continue;
     const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get();
     const matured = terms?.maturesAt != null && today >= terms.maturesAt;
     if (netEffect < 0 && withdraws && terms && !terms.canWithdraw && !matured) {
       throw new DepositTermsError(accountId, 'no-withdrawal');
     }
-    const minBalance = matured ? 0 : (terms?.minBalance ?? 0);
-    return [{ accountId, before: balanceOf(tx, accountId), minBalance }];
-  });
 
-  write();
-  // Measured after the write, so a hand edit of an accrual is the user's own change, not interest lost.
-  const interestWritten = new Map(deposits.map(({ accountId }) => [accountId, interestPaid(tx, accountId)]));
-  accrueDeposits(tx, today, touches.map((t) => t.accountId));
-
-  for (const { accountId, before, minBalance } of deposits) {
     const after = balanceOf(tx, accountId);
-    if (after >= before) continue;
+    if (after >= before.get(accountId)!) continue;
     const interestLost = Math.max(0, interestWritten.get(accountId)! - interestPaid(tx, accountId));
     if (after < 0) throw new InsufficientFundsError(accountId, after, interestLost);
-    if (after < minBalance) throw new DepositTermsError(accountId, 'min-balance', interestLost);
+    if (!matured && terms?.minBalance != null && after < terms.minBalance) {
+      throw new DepositTermsError(accountId, 'min-balance', interestLost);
+    }
   }
+}
+
+/** New terms must already hold: a deposit cannot start below its own min_balance. */
+function assertStartsAboveMinBalance(tx: DbTx, today: string, accountId: number): void {
+  const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get();
+  if (terms?.minBalance == null || (terms.maturesAt != null && today >= terms.maturesAt)) return;
+  if (balanceOf(tx, accountId) < terms.minBalance) throw new DepositTermsError(accountId, 'min-balance-above-balance');
 }
 
 /** How a write that turns `oldEffect` (null for a new row) into `newEffect` moves an account. */
@@ -386,7 +400,10 @@ function insertDepositTerms(tx: DbTx, accountId: number, { annualRateBps, ...ter
 
 export type NewDepositInput = DepositTermsInput & { name: string; initial?: { amount: number; fromAccountId: number } };
 
-/** Account, terms, first rate and the opening transfer in one transaction: all or nothing. */
+/**
+ * Account, terms, first rate and the opening transfer in one transaction: all or nothing. The
+ * opening amount has to cover min_balance.
+ */
 export async function createDeposit(db: Db, { name, initial, ...terms }: NewDepositInput, today: string): Promise<number> {
   return db.transaction((tx) => {
     const { id } = tx.insert(accounts).values({ name, type: 'deposit' }).returning({ id: accounts.id }).get();
@@ -400,16 +417,21 @@ export async function createDeposit(db: Db, { name, initial, ...terms }: NewDepo
         toAccountId: id,
       }, today);
     }
+    assertStartsAboveMinBalance(tx, today, id);
     return id;
   });
 }
 
-/** Terms for a deposit account that has none yet; what it already holds earns from openedAt. */
+/**
+ * Terms for a deposit account that has none yet; what it already holds earns from openedAt and
+ * has to cover min_balance.
+ */
 export async function setDepositTerms(db: Db, accountId: number, terms: DepositTermsInput, today: string): Promise<void> {
   db.transaction((tx) => {
     const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
     if (account?.type !== 'deposit') throw new Error(`Account ${accountId} is not a deposit`);
     guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () => insertDepositTerms(tx, accountId, terms));
+    assertStartsAboveMinBalance(tx, today, accountId);
   });
 }
 

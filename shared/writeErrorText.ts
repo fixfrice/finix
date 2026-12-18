@@ -5,6 +5,7 @@ import { formatMoney } from '../lib/money';
 const DEPOSIT_TERMS_KEYS: Record<DepositTermsError['reason'], string> = {
   'no-withdrawal': 'deposits.noWithdrawal',
   'min-balance': 'deposits.belowMinBalance',
+  'min-balance-above-balance': 'deposits.minBalanceAboveBalance',
   'type-locked': 'deposits.typeLocked',
 };
 

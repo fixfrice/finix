@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { createTestDb } from './helpers/testDb';
 import { accounts, depositTerms, transactions } from '../schema';
-import { createTransaction, deleteTransaction, updateAccount, updateTransaction, DepositTermsError } from '../writes';
+import { createTransaction, deleteTransaction, updateAccount, updateTransaction, DepositTermsError, InsufficientFundsError } from '../writes';
 import { getAccountsWithBalances, getPlanVsActual, getUnplannedTotal } from '../queries';
 import { seedDefaultCategories } from '../seed';
 
@@ -106,6 +106,14 @@ describe('deposit account type', () => {
 
     await updateAccount(db, deposit.id, { name: 'Renamed', type: 'deposit' }, TODAY);
     expect(db.select().from(accounts).where(eq(accounts.id, deposit.id)).get()?.name).toBe('Renamed');
+  });
+
+  it('checks an account that the same write turns into a deposit', async () => {
+    const { db } = await setup();
+    const cash = db.insert(accounts).values({ name: 'Cash', type: 'cash', openingBalance: 100 }).returning().get();
+
+    await expect(updateAccount(db, cash.id, { type: 'deposit', openingBalance: -50 }, TODAY)).rejects.toBeInstanceOf(InsufficientFundsError);
+    expect(db.select().from(accounts).where(eq(accounts.id, cash.id)).get()).toMatchObject({ type: 'cash', openingBalance: 100 });
   });
 
   it('can change while the deposit has no terms', async () => {

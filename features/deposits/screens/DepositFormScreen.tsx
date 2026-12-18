@@ -81,6 +81,7 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
         if (fromAccountId == null) return setError(t('deposits.initialFromRequired'));
         initial = { amount, fromAccountId };
       }
+      if ((terms.minBalance ?? 0) > (initial?.amount ?? 0)) return setError(t('deposits.minBalanceAboveInitial'));
     }
 
     setSaving(true);

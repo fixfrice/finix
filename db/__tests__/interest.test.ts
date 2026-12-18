@@ -280,6 +280,31 @@ describe('balance after recomputation', () => {
   });
 });
 
+describe('writes on interest not caught up yet', () => {
+  it('refuses lowering a deposit below min_balance even when the catch-up pays more than the write takes', async () => {
+    const { db, card, deposit } = await setup(); // January is due on 1 February, not written
+    db.update(depositTerms).set({ minBalance: MILLION + JANUARY + 1 }).run();
+
+    const withdrawal = createTransaction(db, { date: '2025-02-01', amount: 100, type: 'transfer', accountId: deposit.id, toAccountId: card.id }, '2025-02-01');
+
+    await expect(withdrawal).rejects.toMatchObject({ reason: 'min-balance', interestLost: 0 });
+    expect(accrualsOf(db, deposit.id)).toEqual([]);
+  });
+
+  it('counts interest due before the write in what a backdated write takes back', async () => {
+    const { db, card, deposit } = await setup();
+    accrueDeposits(db, '2025-02-01'); // February is due on 1 March, not written
+
+    const all = MILLION + JANUARY + FEBRUARY;
+    const backdated = createTransaction(db, { date: '2025-01-02', amount: all, type: 'transfer', accountId: deposit.id, toAccountId: card.id }, '2025-03-01');
+
+    const error: InsufficientFundsError = await backdated.catch((e) => e);
+    expect(error).toBeInstanceOf(InsufficientFundsError);
+    expect(error.interestLost).toBe(JANUARY + FEBRUARY - 41_096); // only 1 January still earns
+    expect(error.projectedBalance).toBe(-error.interestLost);
+  });
+});
+
 describe('depositViolations', () => {
   it('lists deposits below zero or below min_balance before maturity', async () => {
     const db = await createTestDb();
