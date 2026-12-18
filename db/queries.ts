@@ -154,9 +154,9 @@ function earningEvents(db: Db, terms: Terms): BalanceEvent[] {
   return [...events, ...rows.filter((t) => t.source === 'interest').map((t) => ({ date: t.date, amount: t.amount }))];
 }
 
-export type DepositSummary = { hasTerms: boolean; rateBps: number | null; accruedThisMonth: number };
+export type DepositSummary = { rateBps: number | null; accruedThisMonth: number };
 
-/** Per deposit account: whether it has terms, the rate in force today and interest accrued this month. */
+/** Per deposit with terms: the rate in force today and interest accrued this month. */
 export async function getDepositSummaries(db: Db, today: string): Promise<Map<number, DepositSummary>> {
   const terms = db.select({ accountId: depositTerms.accountId }).from(depositTerms).all();
   const rates = db.select().from(depositRates).all();
@@ -171,7 +171,6 @@ export async function getDepositSummaries(db: Db, today: string): Promise<Map<nu
     terms.map(({ accountId }) => [
       accountId,
       {
-        hasTerms: true,
         rateBps: rateOn(rates.filter((r) => r.accountId === accountId), today),
         accruedThisMonth: accrued.find((a) => a.accountId === accountId)?.total ?? 0,
       },

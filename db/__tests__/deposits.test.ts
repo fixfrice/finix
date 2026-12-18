@@ -123,7 +123,7 @@ describe('deposit queries', () => {
     const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get();
 
     const summaries = await getDepositSummaries(db, '2025-02-20');
-    expect(summaries.get(id)).toEqual({ hasTerms: true, rateBps: 1500, accruedThisMonth: JANUARY_15 });
+    expect(summaries.get(id)).toEqual({ rateBps: 1500, accruedThisMonth: JANUARY_15 });
     expect(summaries.get(bare.id)).toBeUndefined();
     expect((await getDepositSummaries(db, '2025-03-05')).get(id)?.rateBps).toBe(1000);
   });
