@@ -81,6 +81,46 @@ describe('createDeposit', () => {
     expect(db.select().from(accounts).all()).toEqual(before);
   });
 
+  it('accrues on the 31st on the last day of shorter months, February of a leap year included', async () => {
+    const { db, card } = await setup();
+    const initial = { amount: MILLION, fromAccountId: card.id };
+    const accruals = (id: number) =>
+      db
+        .select()
+        .from(transactions)
+        .where(and(eq(transactions.accountId, id), eq(transactions.source, 'interest')))
+        .orderBy(transactions.period)
+        .all()
+        .map((r) => [r.period, r.date, r.amount]);
+    const on31st = (openedAt: string) => createDeposit(db, { ...terms, openedAt, accrualDay: 31, name: openedAt, initial }, TODAY);
+
+    const leap = await on31st('2024-01-31');
+    expect(accruals(leap).slice(0, 2)).toEqual([
+      ['2024-02', '2024-02-29', 1_191_781], // 29 days
+      ['2024-03', '2024-03-31', 1_289_156], // 31 days on 1 000 000 ₸ + February's interest
+    ]);
+    const common = await on31st('2025-01-31');
+    expect(accruals(common).slice(0, 3)).toEqual([
+      ['2025-02', '2025-02-28', 1_150_685], // 28 days
+      ['2025-03', '2025-03-31', 1_288_632],
+      ['2025-04', '2025-04-30', expect.any(Number)],
+    ]);
+  });
+
+  it('opened in the future, earns nothing until the opening day', async () => {
+    const { db, card } = await setup();
+    const opening = { ...terms, openedAt: '2026-01-10', name: 'Future', initial: { amount: MILLION, fromAccountId: card.id } };
+    const id = await createDeposit(db, opening, TODAY);
+    const interest = () => db.select().from(transactions).where(and(eq(transactions.accountId, id), eq(transactions.source, 'interest'))).all();
+
+    expect(db.select().from(transactions).where(eq(transactions.toAccountId, id)).get()).toMatchObject({ date: '2026-01-10', amount: MILLION });
+    expect(interest()).toEqual([]);
+    expect((await getDepositDetails(db, id, TODAY))!.forecast).toBe(0);
+
+    await setDepositRate(db, id, '2026-01-10', 1500, '2026-02-10');
+    expect(interest()).toEqual([expect.objectContaining({ period: '2026-02', date: '2026-02-01', amount: 904_110 })]); // 10 January → 1 February: 22 days
+  });
+
   it('refuses a min_balance above the opening amount, creating nothing', async () => {
     const { db, card } = await setup();
     const initial = { amount: MILLION, fromAccountId: card.id };
