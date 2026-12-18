@@ -1,7 +1,14 @@
 import { and, eq } from 'drizzle-orm';
 import { createTestDb } from './helpers/testDb';
 import { accounts, depositRates, depositTerms, transactions } from '../schema';
-import { createDeposit, setDepositRate, setDepositTerms, InsufficientFundsError, type DepositTermsInput } from '../writes';
+import {
+  createDeposit,
+  setDepositRate,
+  setDepositTerms,
+  DepositTermsError,
+  InsufficientFundsError,
+  type DepositTermsInput,
+} from '../writes';
 import { getAccountsWithBalances, getDepositDetails, getDepositSummaries } from '../queries';
 import type { Db } from '../types';
 
@@ -52,6 +59,25 @@ describe('createDeposit', () => {
     ).rejects.toBeInstanceOf(InsufficientFundsError);
     expect(db.select().from(accounts).where(eq(accounts.name, 'New')).all()).toEqual([]);
     expect(db.select().from(depositTerms).all()).toEqual([]);
+  });
+
+  it("keeps the source deposit's terms for the opening transfer", async () => {
+    const { db, card } = await setup();
+    const fund = (overrides: Partial<DepositTermsInput>) =>
+      createDeposit(db, { ...terms, ...overrides, name: 'Source', initial: { amount: MILLION, fromAccountId: card.id } });
+    const locked = await fund({ canWithdraw: false });
+    const floored = await fund({ minBalance: MILLION, annualRateBps: 0 }); // no interest above the floor
+    const before = db.select().from(accounts).all();
+
+    for (const [source, reason] of [
+      [locked, 'no-withdrawal'],
+      [floored, 'min-balance'],
+    ] as const) {
+      const opening = createDeposit(db, { ...terms, name: 'New', initial: { amount: 1, fromAccountId: source } });
+      await expect(opening).rejects.toBeInstanceOf(DepositTermsError);
+      await expect(opening).rejects.toMatchObject({ reason });
+    }
+    expect(db.select().from(accounts).all()).toEqual(before);
   });
 });
 

@@ -89,6 +89,18 @@ describe('accrueDeposits', () => {
     expect(february.amount).toBe(1_151_834); // 28 days on 1 000 000 ₸ + 999 ₸
   });
 
+  it('ends with a short period at maturity and accrues nothing after it', async () => {
+    const { db, deposit } = await setup();
+    db.update(depositTerms).set({ maturesAt: '2025-02-15' }).run();
+
+    accrueDeposits(db, '2025-06-01');
+
+    expect(accrualsOf(db, deposit.id).map((r) => [r.period, r.date, r.amount])).toEqual([
+      ['2025-02', '2025-02-01', JANUARY],
+      ['2025-03', '2025-02-15', 582_672], // 14 days on 1 000 000 ₸ + January's interest
+    ]);
+  });
+
   it('keeps recomputing an accrual whose note alone was changed', async () => {
     const { db, deposit } = await setup();
     accrueDeposits(db, '2025-03-01');
