@@ -3,6 +3,8 @@ import type { Db } from './types';
 import { accounts, transactions, budgets, categories, accountBalances } from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
+import { currentDate } from '../shared/store/monthUtils';
+import { accrueDeposits } from './interest';
 
 export class InsufficientFundsError extends Error {
   accountId: number;
@@ -20,6 +22,13 @@ export class SameAccountTransferError extends Error {
   constructor(accountId: number) {
     super(`Transfer from account ${accountId} to itself`);
     this.name = 'SameAccountTransferError';
+  }
+}
+
+export class InterestDeleteError extends Error {
+  constructor(id: number) {
+    super(`Transaction ${id} is an interest accrual; edit its amount instead of deleting it`);
+    this.name = 'InterestDeleteError';
   }
 }
 
@@ -86,14 +95,24 @@ export async function createTransaction(db: Db, input: NewTransactionInput): Pro
       isUnplanned: input.isUnplanned ?? false,
       note: input.note ?? null,
     }).run();
+
+    accrueDeposits(tx, currentDate(), touchedAccountIds(effect));
   });
 }
 
-export async function updateTransaction(db: Db, id: number, input: NewTransactionInput): Promise<void> {
-  assertDistinctTransferAccounts(input);
+/**
+ * An interest accrual keeps its date, account and category: only the amount and note change,
+ * and the row is marked edited so recomputation never overwrites the bank's figure.
+ */
+export async function updateTransaction(db: Db, id: number, edit: NewTransactionInput): Promise<void> {
+  assertDistinctTransferAccounts(edit);
   db.transaction((tx) => {
     const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
     if (!old) throw new Error(`Transaction ${id} not found`);
+    const isAccrual = old.source === 'interest';
+    const input: NewTransactionInput = isAccrual
+      ? { ...edit, date: old.date, type: old.type, accountId: old.accountId, toAccountId: null, categoryId: old.categoryId }
+      : edit;
 
     const oldEffect: TransactionEffectInput = {
       type: old.type,
@@ -130,9 +149,12 @@ export async function updateTransaction(db: Db, id: number, input: NewTransactio
         toAccountId: input.toAccountId ?? null,
         isUnplanned: input.isUnplanned ?? false,
         note: input.note ?? null,
+        edited: old.edited || isAccrual,
       })
       .where(eq(transactions.id, id))
       .run();
+
+    accrueDeposits(tx, currentDate(), affectedAccountIds);
   });
 }
 
@@ -146,6 +168,7 @@ export async function deleteTransaction(db: Db, id: number): Promise<void> {
   db.transaction((tx) => {
     const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
     if (!old) return;
+    if (old.source === 'interest') throw new InterestDeleteError(id);
 
     const oldEffect: TransactionEffectInput = {
       type: old.type,
@@ -159,6 +182,8 @@ export async function deleteTransaction(db: Db, id: number): Promise<void> {
     }
 
     tx.delete(transactions).where(eq(transactions.id, id)).run();
+
+    accrueDeposits(tx, currentDate(), touchedAccountIds(oldEffect));
   });
 }
 

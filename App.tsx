@@ -12,6 +12,8 @@ import migrations from './drizzle/migrations';
 import { getDb } from './db/client';
 import { migrateWithForeignKeys } from './db/pragmas';
 import { seedDefaultCategories } from './db/seed';
+import { accrueDeposits } from './db/interest';
+import { currentDate } from './shared/store/monthUtils';
 import { useIntegrityStore } from './shared/store/useIntegrityStore';
 import { useThemeStore } from './shared/store/useThemeStore';
 import RootNavigator from './navigation/RootNavigator';
@@ -53,6 +55,12 @@ export default function App() {
         const violations = await migrateWithForeignKeys(getDb(), () => migrate(getDb(), migrations));
         useIntegrityStore.getState().setViolations(violations);
         await seedDefaultCategories(getDb());
+        try {
+          accrueDeposits(getDb(), currentDate());
+        } catch (e) {
+          // Interest catches up on the next launch or write; never keep the user out over it.
+          console.warn('[interest] accrual failed', e);
+        }
         setReady(true);
       } catch (e) {
         setStartupError(String(e));
