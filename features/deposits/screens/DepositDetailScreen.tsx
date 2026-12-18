@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
 import { getAccountsWithBalances, getDepositDetails, getTransactionsForMonth } from '../../../db/queries';
 import { setDepositRate } from '../../../db/writes';
-import { formatRate } from '../../../lib/money';
+import { formatMoney, formatRate } from '../../../lib/money';
 import { writeErrorText } from '../../../shared/writeErrorText';
 import { parseRate } from '../termsForm';
 import { currentDate } from '../../../shared/store/monthUtils';
@@ -113,6 +113,13 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
             <Stat label={t('deposits.accruedTotal')}>
               <Money value={details.accruedTotal} className="text-base text-gray-900 dark:text-white" />
             </Stat>
+            {details.nextAccrual ? (
+              <Stat label={t('deposits.nextAccrual')}>
+                <Text className="text-base text-gray-900 dark:text-white">
+                  {formatMoney(details.nextAccrual.amount)}, {details.nextAccrual.date}
+                </Text>
+              </Stat>
+            ) : null}
             <Stat label={t('deposits.forecast')}>
               <Money value={details.forecast} className="text-base text-gray-900 dark:text-white" />
             </Stat>

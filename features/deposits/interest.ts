@@ -138,6 +138,30 @@ export function planAccruals(
 }
 
 /**
+ * The accrual that closes the current period (the first one dated after today), if the balance
+ * stays as it is today; null once the deposit has matured. Days already passed in the period
+ * count with the balance they actually had.
+ */
+export function nextAccrual(
+  terms: AccrualTerms,
+  rates: Rate[],
+  movements: BalanceEvent[],
+  paid: BalanceEvent[],
+  today: string
+): Accrual | null {
+  // A period is never longer than two months, counted from today or from a future opening.
+  const horizon = fromDay(toDay(terms.openedAt > today ? terms.openedAt : today) + 62);
+  const current = accrualPeriods(terms, horizon).find((p) => p.end > today);
+  if (!current) return null;
+  const base = earningBase(
+    terms.capitalization,
+    movements.filter((e) => e.date <= today),
+    paid.filter((e) => e.date <= today)
+  );
+  return { period: current.period, date: current.end, amount: accrueInterest(base, rates, current) };
+}
+
+/**
  * Interest still to be paid this year: the accruals dated after today and on or before
  * 31 December, if the balance stays as it is today. Interest earned in December but paid in
  * January is next year's. `movements` exclude interest, `paid` is the interest paid so far; days

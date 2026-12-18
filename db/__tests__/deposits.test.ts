@@ -255,4 +255,24 @@ describe('deposit queries', () => {
     expect((await getDepositDetails(db, monthly, '2025-11-16'))!.forecast).toBe(november(MILLION + paidBy(monthly, '2025-11-16')));
     expect((await getDepositDetails(db, monthly, '2025-12-16'))!.forecast).toBe(0);
   });
+
+  it('details the next accrual: the current period on the real balance', async () => {
+    const { db, card } = await setup();
+    const id = await createDeposit(db, { ...terms, name: 'D', initial: { amount: MILLION, fromAccountId: card.id } }, TODAY);
+    const paid = db
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.accountId, id), eq(transactions.source, 'interest')))
+      .all()
+      .filter((t) => t.date <= '2025-11-16')
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    expect((await getDepositDetails(db, id, '2025-11-16'))!.nextAccrual).toEqual({
+      period: '2025-12',
+      date: '2025-12-01',
+      amount: Math.round(((MILLION + paid) * 1500 * 30) / 3_650_000),
+    });
+    const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get();
+    expect((await getDepositDetails(db, bare.id, '2025-11-16'))!.nextAccrual).toBeNull();
+  });
 });

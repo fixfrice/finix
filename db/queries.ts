@@ -2,7 +2,7 @@ import { eq, and, or, sql, desc } from 'drizzle-orm';
 import type { Db } from './types';
 import { accounts, categories, budgets, transactions, accountBalances, depositTerms, depositRates } from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
-import { forecastToYearEnd, rateOn, type BalanceEvent } from '../features/deposits/interest';
+import { forecastToYearEnd, nextAccrual, rateOn, type BalanceEvent } from '../features/deposits/interest';
 
 export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
   if (opts?.includeArchived) {
@@ -171,10 +171,13 @@ export async function getDepositSummaries(db: Db, today: string): Promise<Map<nu
   );
 }
 
-function forecast(db: Db, terms: Terms, rates: (typeof depositRates.$inferSelect)[], today: string): number {
+function projections(db: Db, terms: Terms, rates: (typeof depositRates.$inferSelect)[], today: string) {
   const { rows, events } = depositMovements(db, terms);
   const paid = rows.filter((t) => t.source === 'interest').map((t) => ({ date: t.date, amount: t.amount }));
-  return forecastToYearEnd(terms, rates, events, paid, today);
+  return {
+    forecast: forecastToYearEnd(terms, rates, events, paid, today),
+    nextAccrual: nextAccrual(terms, rates, events, paid, today),
+  };
 }
 
 export async function getDepositDetails(db: Db, accountId: number, today: string) {
@@ -197,6 +200,6 @@ export async function getDepositDetails(db: Db, accountId: number, today: string
     balance,
     accruedTotal,
     currentRateBps: rateOn(rates, today),
-    forecast: terms ? forecast(db, terms, rates, today) : 0,
+    ...(terms ? projections(db, terms, rates, today) : { forecast: 0, nextAccrual: null }),
   };
 }

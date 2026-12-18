@@ -1,4 +1,4 @@
-import { accrualPeriods, accrueInterest, earningBase, forecastToYearEnd, planAccruals, rateOn, type AccrualTerms } from '../interest';
+import { accrualPeriods, accrueInterest, earningBase, forecastToYearEnd, nextAccrual, planAccruals, rateOn, type AccrualTerms } from '../interest';
 
 // Expected values are Σ(balance × bps × days) / (10 000 × 365), rounded half-up, worked out by hand.
 const MILLION = 100_000_000; // 1 000 000 ₸ in tiyn
@@ -198,6 +198,39 @@ describe('forecastToYearEnd', () => {
     ];
     // 1 000 000 ₸ × 30 days + 1 000 000 ₸ × 21 days, paid 1 December
     expect(forecastToYearEnd(t, rate15, events, [], '2026-11-16')).toBe(2_095_890);
+  });
+});
+
+describe('nextAccrual', () => {
+  const none = { ...terms, openedAt: '2026-01-01', capitalization: 'none' as const };
+  const opened = [{ date: '2026-01-01', amount: MILLION }];
+
+  it('closes the current period at its accrual date, on the balance as it is today', () => {
+    const later = [...opened, { date: '2026-11-20', amount: MILLION }];
+    expect(nextAccrual(none, rate15, later, [], '2026-11-16')).toEqual({ period: '2026-12', date: '2026-12-01', amount: 1_232_877 });
+  });
+
+  it('on an accrual day, is the period that starts that day', () => {
+    expect(nextAccrual(none, rate15, opened, [], '2026-12-01')).toEqual({ period: '2027-01', date: '2027-01-01', amount: 1_273_973 });
+  });
+
+  it('compounds the interest paid so far when capitalized', () => {
+    const paid = [{ date: '2026-11-01', amount: 1_273_973 }];
+    expect(nextAccrual({ ...none, capitalization: 'monthly' }, rate15, opened, paid, '2026-11-16')?.amount).toBe(1_248_583);
+    expect(nextAccrual(none, rate15, opened, paid, '2026-11-16')?.amount).toBe(1_232_877);
+  });
+
+  it('ends at maturity, and is null once the deposit has matured', () => {
+    const matures = { ...none, maturesAt: '2026-11-20' };
+    // 1 November → 20 November: 19 days
+    expect(nextAccrual(matures, rate15, opened, [], '2026-11-16')).toEqual({ period: '2026-12', date: '2026-11-20', amount: 780_822 });
+    expect(nextAccrual(matures, rate15, opened, [], '2026-11-20')).toBeNull();
+  });
+
+  it('for a deposit opened in the future, is its first accrual, with nothing earned yet', () => {
+    const future = { ...none, openedAt: '2027-03-10' };
+    const events = [{ date: '2027-03-10', amount: MILLION }];
+    expect(nextAccrual(future, rate15, events, [], '2026-12-16')).toEqual({ period: '2027-04', date: '2027-04-01', amount: 0 });
   });
 });
 

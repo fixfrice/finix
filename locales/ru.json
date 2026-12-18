@@ -167,6 +167,7 @@
     "balance": "Остаток",
     "currentRate": "Ставка",
     "accruedTotal": "Начислено всего",
+    "nextAccrual": "Следующее начисление",
     "forecast": "Ещё начислится до конца года",
     "topUp": "Пополнить",
     "withdraw": "Снять",
