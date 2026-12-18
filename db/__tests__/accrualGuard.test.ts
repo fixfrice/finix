@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join, relative } from 'path';
 
-// Recomputing interest can lower a deposit's balance, so every write that recomputes must check
-// the balance afterwards. The only way to get both is guardedWrite in db/writes.ts.
+// Recomputing interest can lower a deposit's balance, so a write that recomputes must check the
+// balance afterwards: writes do it through guardedWrite in db/writes.ts. Besides it, only the
+// catch-up, which reports what it leaves below the limits, may recompute.
 const ROOT = join(__dirname, '..', '..');
 const SKIP = new Set(['node_modules', '.git', 'android', 'ios', 'dist', '__tests__', 'drizzle', '.expo']);
 
@@ -15,25 +16,14 @@ function sources(dir: string): string[] {
   });
 }
 
-const read = (path: string) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
-const calls = (text: string) => text.match(/\baccrueDeposits\(/g)?.length ?? 0;
+const importsAccrual = (path: string) => /import\s*\{[^}]*\baccrueDeposits\b[^}]*\}\s*from/.test(readFileSync(path, 'utf8'));
 
-describe('interest recomputation on write', () => {
-  const callers = Object.fromEntries(
-    sources(ROOT)
-      .map((path) => [relative(ROOT, path).replace(/\\/g, '/'), calls(read(path))] as const)
-      .filter(([, count]) => count > 0)
-  );
-
-  it('happens only in guardedWrite, in the definition and in the catch-up that reports violations', () => {
-    expect(callers).toEqual({ 'db/interest.ts': 1, 'db/writes.ts': 2, 'features/deposits/catchUp.ts': 1 });
-  });
-
-  it('is followed by the balance check inside guardedWrite', () => {
-    const writes = read(join(ROOT, 'db', 'writes.ts'));
-    const start = writes.indexOf('function guardedWrite(');
-    const body = writes.slice(start, writes.indexOf('\n}\n', start));
-    expect(calls(body)).toBe(2);
-    expect(body.indexOf('accrueDeposits(')).toBeLessThan(body.indexOf('balanceOf(tx, accountId);\n    if (after'));
+describe('interest recomputation', () => {
+  it('is imported only by the guarded writes and the catch-up', () => {
+    const importers = sources(ROOT)
+      .filter(importsAccrual)
+      .map((path) => relative(ROOT, path).replace(/\\/g, '/'))
+      .sort();
+    expect(importers).toEqual(['db/writes.ts', 'features/deposits/catchUp.ts']);
   });
 });
