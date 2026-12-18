@@ -1,0 +1,80 @@
+import { eq } from 'drizzle-orm';
+import { createTestDb } from './helpers/testDb';
+import { accounts, depositTerms, transactions } from '../schema';
+import { createTransaction, deleteTransaction, updateTransaction, DepositTermsError } from '../writes';
+import { getAccountsWithBalances, getPlanVsActual, getUnplannedTotal } from '../queries';
+import { seedDefaultCategories } from '../seed';
+
+// No rates, so writes accrue nothing and balances stay round.
+async function setup(terms: Partial<typeof depositTerms.$inferInsert> = {}) {
+  const db = await createTestDb();
+  const card = db.insert(accounts).values({ name: 'Card', type: 'card' }).returning().get();
+  const deposit = db.insert(accounts).values({ name: 'Deposit', type: 'deposit' }).returning().get();
+  db.insert(depositTerms)
+    .values({ accountId: deposit.id, openedAt: '2026-03-01', capitalization: 'monthly', accrualDay: 1, ...terms })
+    .run();
+  await createTransaction(db, { date: '2026-03-01', amount: 10_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+  const withdraw = (amount: number, date = '2026-03-10') =>
+    createTransaction(db, { date, amount, type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+  const balanceOf = async (id: number) => (await getAccountsWithBalances(db)).find((a) => a.id === id)?.balance;
+  return { db, card, deposit, withdraw, balanceOf };
+}
+
+const reasonOf = (promise: Promise<unknown>) =>
+  promise.then(
+    () => null,
+    (e) => (e instanceof DepositTermsError ? e.reason : e)
+  );
+
+describe('deposit terms on write', () => {
+  it('refuses a withdrawal when can_withdraw is off, but takes top-ups', async () => {
+    const { db, card, deposit, withdraw, balanceOf } = await setup({ canWithdraw: false });
+
+    expect(await reasonOf(withdraw(1))).toBe('no-withdrawal');
+    await createTransaction(db, { date: '2026-03-02', amount: 500, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+    expect(await balanceOf(deposit.id)).toBe(10_500);
+  });
+
+  it('refuses turning an incoming transfer into a withdrawal when can_withdraw is off', async () => {
+    const { db, card, deposit } = await setup({ canWithdraw: false });
+    const [topUp] = db.select().from(transactions).where(eq(transactions.toAccountId, deposit.id)).all();
+    const reversed = { date: '2026-03-01', amount: 100, type: 'transfer' as const, accountId: deposit.id, toAccountId: card.id };
+    expect(await reasonOf(updateTransaction(db, topUp.id, reversed))).toBe('no-withdrawal');
+  });
+
+  it('allows withdrawing everything from maturity on', async () => {
+    const { deposit, withdraw, balanceOf } = await setup({ canWithdraw: false, minBalance: 5_000, maturesAt: '2026-06-01' });
+    expect(await reasonOf(withdraw(10_000, '2026-05-31'))).toBe('no-withdrawal');
+    await withdraw(10_000, '2026-06-01');
+    expect(await balanceOf(deposit.id)).toBe(0);
+  });
+
+  it('keeps the balance at or above min_balance', async () => {
+    const { deposit, withdraw, balanceOf } = await setup({ minBalance: 4_000 });
+    await withdraw(6_000);
+    expect(await reasonOf(withdraw(1))).toBe('min-balance');
+    expect(await balanceOf(deposit.id)).toBe(4_000);
+  });
+
+  it('applies min_balance to deleting a top-up too', async () => {
+    const { db, card, deposit } = await setup({ minBalance: 4_000 });
+    await createTransaction(db, { date: '2026-03-02', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+    const first = db.select().from(transactions).where(eq(transactions.amount, 10_000)).get()!;
+    expect(await reasonOf(deleteTransaction(db, first.id))).toBe('min-balance');
+  });
+});
+
+describe('top-ups and withdrawals are transfers', () => {
+  it('move both balances but stay out of income, expenses and the budget', async () => {
+    const { db, card, deposit, withdraw, balanceOf } = await setup();
+    await seedDefaultCategories(db);
+    await withdraw(3_000);
+
+    expect(await balanceOf(deposit.id)).toBe(7_000);
+    expect(await balanceOf(card.id)).toBe(-7_000);
+    const plan = await getPlanVsActual(db, '2026-03');
+    expect(plan.length).toBeGreaterThan(0);
+    expect(plan.every((row) => row.actual === 0 && row.unplannedActual === 0)).toBe(true);
+    expect(await getUnplannedTotal(db, '2026-03')).toBe(0);
+  });
+});

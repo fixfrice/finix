@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from './types';
-import { accounts, transactions, budgets, categories, accountBalances } from './schema';
+import { accounts, transactions, budgets, categories, accountBalances, depositTerms } from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
 import { currentDate } from '../shared/store/monthUtils';
@@ -25,6 +25,16 @@ export class SameAccountTransferError extends Error {
   }
 }
 
+export class DepositTermsError extends Error {
+  constructor(
+    public accountId: number,
+    public reason: 'no-withdrawal' | 'min-balance'
+  ) {
+    super(`Deposit ${accountId} terms forbid this write (${reason})`);
+    this.name = 'DepositTermsError';
+  }
+}
+
 export class InterestDeleteError extends Error {
   constructor(id: number) {
     super(`Transaction ${id} is an interest accrual; edit its amount instead of deleting it`);
@@ -40,19 +50,34 @@ type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
  * Only deposit accounts are protected from going negative (cash/card may legitimately go
  * negative -- a card going negative just means credit debt). Skips the check entirely for
  * a non-negative net effect, since that can never cause an overdraft.
+ *
+ * `withdrawalDate` is set when the written transaction itself takes money out of the account
+ * (not for deletes): then can_withdraw applies. From maturity on, the deposit can be emptied.
  */
-function assertAccountCanAbsorb(tx: DbTx, accountId: number, netEffect: number): void {
+function assertAccountCanAbsorb(tx: DbTx, accountId: number, netEffect: number, withdrawalDate: string | null): void {
   if (netEffect >= 0) return;
 
   const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
   if (!account || account.type !== 'deposit') return;
+
+  const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get();
+  const matured = withdrawalDate != null && terms?.maturesAt != null && withdrawalDate >= terms.maturesAt;
+  if (withdrawalDate != null && terms && !terms.canWithdraw && !matured) {
+    throw new DepositTermsError(accountId, 'no-withdrawal');
+  }
 
   const row = tx.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get();
   const projected = (row?.balance ?? 0) + netEffect;
   if (projected < 0) {
     throw new InsufficientFundsError(accountId, projected);
   }
+  if (!matured && projected < (terms?.minBalance ?? 0)) {
+    throw new DepositTermsError(accountId, 'min-balance');
+  }
 }
+
+const withdrawalDate = (effect: TransactionEffectInput, accountId: number, date: string) =>
+  signedEffectOnAccount(effect, accountId) < 0 ? date : null;
 
 export type NewTransactionInput = {
   date: string;
@@ -82,7 +107,7 @@ export async function createTransaction(db: Db, input: NewTransactionInput): Pro
     };
 
     for (const accountId of touchedAccountIds(effect)) {
-      assertAccountCanAbsorb(tx, accountId, signedEffectOnAccount(effect, accountId));
+      assertAccountCanAbsorb(tx, accountId, signedEffectOnAccount(effect, accountId), withdrawalDate(effect, accountId, input.date));
     }
 
     tx.insert(transactions).values({
@@ -135,7 +160,7 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
 
     for (const accountId of affectedAccountIds) {
       const netEffect = signedEffectOnAccount(newEffect, accountId) - signedEffectOnAccount(oldEffect, accountId);
-      assertAccountCanAbsorb(tx, accountId, netEffect);
+      assertAccountCanAbsorb(tx, accountId, netEffect, withdrawalDate(newEffect, accountId, input.date));
     }
 
     tx
@@ -178,7 +203,7 @@ export async function deleteTransaction(db: Db, id: number): Promise<void> {
     };
 
     for (const accountId of touchedAccountIds(oldEffect)) {
-      assertAccountCanAbsorb(tx, accountId, -signedEffectOnAccount(oldEffect, accountId));
+      assertAccountCanAbsorb(tx, accountId, -signedEffectOnAccount(oldEffect, accountId), null);
     }
 
     tx.delete(transactions).where(eq(transactions.id, id)).run();

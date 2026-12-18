@@ -12,6 +12,7 @@ import {
   deleteTransaction,
   createCategory,
   InsufficientFundsError,
+  DepositTermsError,
 } from '../../../db/writes';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import { selectDefaultAccount } from '../accountSelection';
@@ -33,9 +34,19 @@ function parseIsoDate(iso: string): Date {
   return new Date(y, m - 1, d);
 }
 
+function writeErrorKey(e: unknown): string | null {
+  if (e instanceof InsufficientFundsError) return 'common.insufficientFunds';
+  if (e instanceof DepositTermsError) return e.reason === 'no-withdrawal' ? 'deposits.noWithdrawal' : 'deposits.belowMinBalance';
+  return null;
+}
+
 export default function TransactionFormScreen({ route, navigation }: TransactionsStackScreenProps<'TransactionForm'>) {
   const { t } = useTranslation();
   const id = route.params?.id;
+  const errorText = (e: unknown) => {
+    const key = writeErrorKey(e);
+    return key ? t(key) : String(e);
+  };
   const isEdit = id != null;
 
   const [type, setType] = useState<TransactionType>('expense');
@@ -173,7 +184,7 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
       }
       navigation.goBack();
     } catch (e) {
-      setError(e instanceof InsufficientFundsError ? t('common.insufficientFunds') : String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -190,7 +201,7 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
             await deleteTransaction(getDb(), id!);
             navigation.goBack();
           } catch (e) {
-            setError(e instanceof InsufficientFundsError ? t('common.insufficientFunds') : String(e));
+            setError(errorText(e));
           }
         },
       },
