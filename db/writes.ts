@@ -271,18 +271,21 @@ export type UpdateAccountInput = Partial<NewAccountInput> & { isArchived?: boole
 /**
  * Converting an account's type to 'deposit' is itself an integrity-sensitive write: if the
  * account is already negative (allowed while it was cash/card), flipping it to 'deposit' would
- * silently create an already-invalid deposit. Checked here, not just at transaction time.
- * A deposit with terms stays a deposit: its rates and accruals mean nothing on a card.
+ * silently create an already-invalid deposit. Checked only when the type really changes: an
+ * edit of a deposit that does not lower its balance is always allowed, even one already below
+ * its limits. A deposit with terms stays a deposit: its rates and accruals mean nothing on a card.
  * The opening balance is part of a deposit's interest base, so the write goes through the same
  * recompute-then-check as transactions.
  */
 export async function updateAccount(db: Db, id: number, input: UpdateAccountInput, today: string): Promise<void> {
   db.transaction((tx) => {
-    if (input.type && input.type !== 'deposit') {
+    const currentType = tx.select({ type: accounts.type }).from(accounts).where(eq(accounts.id, id)).get()?.type;
+    const typeChanges = input.type != null && input.type !== currentType;
+    if (typeChanges && input.type !== 'deposit') {
       const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, id)).get();
       if (terms) throw new DepositTermsError(id, 'type-locked');
     }
-    if (input.type === 'deposit') {
+    if (typeChanges && input.type === 'deposit') {
       const row = tx.select().from(accountBalances).where(eq(accountBalances.accountId, id)).get();
       const balance = row?.balance ?? 0;
       if (balance < 0) {

@@ -143,6 +143,21 @@ describe('deposit account type', () => {
     expect(db.select().from(accounts).where(eq(accounts.id, cash.id)).get()).toMatchObject({ type: 'cash', openingBalance: 100 });
   });
 
+  it('lets a deposit already below zero be edited as long as the edit does not lower it', async () => {
+    const { db, deposit, balanceOf } = await setup({ minBalance: 5_000 });
+    // What a catch-up or a restored backup can leave behind: writes alone never get here.
+    db.insert(transactions).values({ date: '2026-03-02', amount: 15_000, type: 'expense', accountId: deposit.id }).run();
+    expect(await balanceOf(deposit.id)).toBe(-5_000);
+
+    await updateAccount(db, deposit.id, { name: 'Renamed', type: 'deposit' }, TODAY);
+    await updateAccount(db, deposit.id, { name: 'Renamed', type: 'deposit', openingBalance: 2_000 }, TODAY);
+    expect(await balanceOf(deposit.id)).toBe(-3_000);
+    expect(db.select().from(accounts).where(eq(accounts.id, deposit.id)).get()?.name).toBe('Renamed');
+
+    await expect(updateAccount(db, deposit.id, { openingBalance: 1_000 }, TODAY)).rejects.toBeInstanceOf(InsufficientFundsError);
+    expect(await balanceOf(deposit.id)).toBe(-3_000);
+  });
+
   it('can change while the deposit has no terms', async () => {
     const { db } = await setup();
     const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get();
