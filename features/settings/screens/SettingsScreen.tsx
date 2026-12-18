@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Alert, Button, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { getDb, getSqlite } from '../../../db/client';
@@ -13,6 +14,8 @@ import {
 import { exportBackup, importBackup } from '../../backup/backup';
 import { describeViolations } from '../../../db/pragmas';
 import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
+import { catchUpInterest, refreshDepositViolations } from '../../deposits/catchUp';
+import { formatMoney } from '../../../lib/money';
 import { useThemeStore, type ThemeMode } from '../../../shared/store/useThemeStore';
 import type { SettingsStackScreenProps } from '../../../navigation/types';
 
@@ -22,7 +25,10 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
   const { t } = useTranslation();
   const [status, setStatus] = useState('');
   const { theme, setTheme } = useThemeStore();
-  const { violations, setViolations } = useIntegrityStore();
+  const { violations, depositViolations, setViolations } = useIntegrityStore();
+
+  // A top-up elsewhere may have fixed a deposit since the last catch-up.
+  useFocusEffect(useCallback(() => refreshDepositViolations(), []));
 
   const themeOptions: { key: ThemeMode; label: string }[] = [
     { key: 'system', label: t('settings.themeSystem') },
@@ -92,6 +98,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
             if (result.success) {
               setStatus(t('settings.importOk'));
               setViolations(result.violations);
+              catchUpInterest();
             } else {
               const detail = `${result.reason}${result.error ? ` — ${result.error}` : ''}`;
               setStatus(t('settings.importFailed', { detail }));
@@ -112,6 +119,22 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
           <Text selectable className="font-mono text-sm text-gray-800 dark:text-gray-200">
             {describeViolations(violations)}
           </Text>
+        </View>
+      ) : null}
+
+      {depositViolations.length > 0 ? (
+        <View className="mt-4 gap-2 self-stretch rounded-lg bg-red-50 p-4 dark:bg-red-950">
+          <Text className="text-base font-semibold text-red-700 dark:text-red-300">
+            {t('settings.depositIssuesTitle', { count: depositViolations.length })}
+          </Text>
+          <Text className="text-sm text-gray-700 dark:text-gray-300">{t('settings.depositIssuesHint')}</Text>
+          {depositViolations.map((v) => (
+            <Text key={v.accountId} selectable className="text-sm text-gray-800 dark:text-gray-200">
+              {v.reason === 'negative'
+                ? t('settings.depositNegative', { name: v.name, balance: formatMoney(v.balance) })
+                : t('settings.depositBelowMin', { name: v.name, balance: formatMoney(v.balance), min: formatMoney(v.minBalance ?? 0) })}
+            </Text>
+          ))}
         </View>
       ) : null}
 

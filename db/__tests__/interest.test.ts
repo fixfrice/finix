@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { createTestDb } from './helpers/testDb';
 import { accounts, categories, depositRates, depositTerms, transactions } from '../schema';
-import { accrueDeposits, INTEREST_CATEGORY } from '../interest';
+import { accrueDeposits, depositViolations, INTEREST_CATEGORY } from '../interest';
 import {
   createTransaction,
   deleteTransaction,
@@ -242,5 +242,26 @@ describe('balance after recomputation', () => {
 
     await expect(updateAccount(db, deposit.id, { openingBalance: 0 })).rejects.toMatchObject({ reason: 'min-balance' });
     expect(await balanceOf(deposit.id)).toBe(balance);
+  });
+});
+
+describe('depositViolations', () => {
+  it('lists deposits below zero or below min_balance before maturity', async () => {
+    const db = await createTestDb();
+    const deposit = (name: string, openingBalance: number, terms?: { minBalance?: number; maturesAt?: string }) => {
+      const { id } = db.insert(accounts).values({ name, type: 'deposit', openingBalance }).returning().get();
+      if (terms) db.insert(depositTerms).values({ accountId: id, openedAt: '2025-01-01', capitalization: 'none', accrualDay: 1, ...terms }).run();
+      return id;
+    };
+    const negative = deposit('Negative', -100);
+    const floored = deposit('Floored', 500, { minBalance: 1_000 });
+    deposit('Matured', 500, { minBalance: 1_000, maturesAt: '2025-06-01' });
+    deposit('Fine', 1_000, { minBalance: 1_000 });
+    db.insert(accounts).values({ name: 'Card', type: 'card', openingBalance: -100 }).run();
+
+    expect(depositViolations(db, '2025-06-01')).toEqual([
+      { accountId: negative, name: 'Negative', balance: -100, minBalance: null, reason: 'negative' },
+      { accountId: floored, name: 'Floored', balance: 500, minBalance: 1_000, reason: 'min-balance' },
+    ]);
   });
 });

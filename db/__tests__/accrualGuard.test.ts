@@ -25,8 +25,8 @@ describe('interest recomputation on write', () => {
       .filter(([, count]) => count > 0)
   );
 
-  it('happens only in guardedWrite, in the definition and in the app-level catch-up', () => {
-    expect(callers).toEqual({ 'db/interest.ts': 1, 'db/writes.ts': 1, 'App.tsx': 1 });
+  it('happens only in guardedWrite, in the definition and in the catch-up that reports violations', () => {
+    expect(callers).toEqual({ 'db/interest.ts': 1, 'db/writes.ts': 1, 'features/deposits/catchUp.ts': 1 });
   });
 
   it('is followed by the balance check inside guardedWrite', () => {

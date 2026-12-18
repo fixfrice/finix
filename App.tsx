@@ -12,8 +12,7 @@ import migrations from './drizzle/migrations';
 import { getDb } from './db/client';
 import { migrateWithForeignKeys } from './db/pragmas';
 import { seedDefaultCategories } from './db/seed';
-import { accrueDeposits } from './db/interest';
-import { currentDate } from './shared/store/monthUtils';
+import { catchUpInterest } from './features/deposits/catchUp';
 import { useIntegrityStore } from './shared/store/useIntegrityStore';
 import { useThemeStore } from './shared/store/useThemeStore';
 import RootNavigator from './navigation/RootNavigator';
@@ -41,15 +40,6 @@ function ThemeSync() {
   }, [theme]);
 
   return null;
-}
-
-/** Catches interest up to today; a failure is only logged and retried on the next run or write. */
-function catchUpInterest(): void {
-  try {
-    accrueDeposits(getDb(), currentDate());
-  } catch (e) {
-    console.warn('[interest] accrual failed', e);
-  }
 }
 
 export default function App() {

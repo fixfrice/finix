@@ -1,6 +1,6 @@
 import { and, eq, inArray, or } from 'drizzle-orm';
 import type { Db } from './types';
-import { accounts, categories, depositRates, depositTerms, transactions } from './schema';
+import { accountBalances, accounts, categories, depositRates, depositTerms, transactions } from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
 import { planAccruals, type BalanceEvent } from '../features/deposits/interest';
 import { presetForCategory } from '../shared/theme/categoryPresets';
@@ -88,5 +88,44 @@ export function accrueDeposits(db: Db, today: string, accountIds?: number[]): vo
       .where(and(eq(accounts.type, 'deposit'), accountIds ? inArray(depositTerms.accountId, accountIds) : undefined))
       .all();
     for (const { terms } of deposits) accrueDeposit(tx, terms, today);
+  });
+}
+
+export type DepositViolation = {
+  accountId: number;
+  name: string;
+  balance: number;
+  minBalance: number | null;
+  reason: 'negative' | 'min-balance';
+};
+
+/**
+ * Deposits whose balance is below zero, or below min_balance before maturity. Writes refuse to
+ * get there; a recomputation outside a write (app start, coming back to the app) or a restored
+ * backup can, and the user should see it.
+ */
+export function depositViolations(db: Db, today: string): DepositViolation[] {
+  const rows = db
+    .select({
+      accountId: accounts.id,
+      name: accounts.name,
+      balance: accountBalances.balance,
+      minBalance: depositTerms.minBalance,
+      maturesAt: depositTerms.maturesAt,
+    })
+    .from(accounts)
+    .leftJoin(depositTerms, eq(depositTerms.accountId, accounts.id))
+    .leftJoin(accountBalances, eq(accountBalances.accountId, accounts.id))
+    .where(eq(accounts.type, 'deposit'))
+    .all();
+
+  return rows.flatMap(({ accountId, name, balance, minBalance, maturesAt }): DepositViolation[] => {
+    const current = balance ?? 0;
+    const matured = maturesAt != null && today >= maturesAt;
+    if (current < 0) return [{ accountId, name, balance: current, minBalance, reason: 'negative' }];
+    if (!matured && minBalance != null && current < minBalance) {
+      return [{ accountId, name, balance: current, minBalance, reason: 'min-balance' }];
+    }
+    return [];
   });
 }
