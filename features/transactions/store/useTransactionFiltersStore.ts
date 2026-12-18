@@ -9,6 +9,8 @@ type TransactionFiltersState = {
   setAccountId: (id: number | null) => void;
   setUnplannedOnly: (value: boolean) => void;
   setType: (type: TypeFilter) => void;
+  /** Back to every transaction of the month: all types, all accounts, planned and unplanned. */
+  reset: () => void;
 };
 
 export const useTransactionFiltersStore = create<TransactionFiltersState>((set) => ({
@@ -18,4 +20,5 @@ export const useTransactionFiltersStore = create<TransactionFiltersState>((set) 
   setAccountId: (accountId) => set({ accountId }),
   setUnplannedOnly: (unplannedOnly) => set({ unplannedOnly }),
   setType: (type) => set({ type }),
+  reset: () => set({ accountId: null, unplannedOnly: false, type: 'all' }),
 }));

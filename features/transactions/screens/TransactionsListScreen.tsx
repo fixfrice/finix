@@ -60,7 +60,8 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { month, nextMonth, prevMonth, setMonth } = useSelectedMonthStore();
-  const { accountId, unplannedOnly, type, setAccountId, setUnplannedOnly, setType } = useTransactionFiltersStore();
+  const { accountId, unplannedOnly, type, setAccountId, setUnplannedOnly, setType, reset } = useTransactionFiltersStore();
+  const filtered = type !== 'all' || unplannedOnly || accountId !== null;
   const hasIssues = useIntegrityStore((s) => s.violations.length + s.depositViolations.length > 0);
 
   const [rows, setRows] = useState<TransactionListRow[]>([]);
@@ -208,7 +209,24 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
     </View>
   );
 
-  const empty = !loading ? (
+  // With a filter on, an empty list may still hide transactions of the month: say so and offer the way back.
+  const noMatches = (
+    <View className="items-center px-8 pt-10">
+      <View className="h-20 w-20 items-center justify-center rounded-full bg-blue-100/70 dark:bg-blue-950">
+        <Ionicons name="search-outline" size={36} color="#2563eb" />
+      </View>
+      <Text className="mt-5 text-center text-xl font-bold text-slate-900 dark:text-white">{t('transactions.noMatches')}</Text>
+      <TouchableOpacity
+        onPress={reset}
+        className="mt-5 h-12 flex-row items-center gap-2 rounded-full border border-blue-600 px-6"
+      >
+        <Ionicons name="close-circle-outline" size={20} color="#2563eb" />
+        <Text className="text-base font-semibold text-blue-600 dark:text-blue-400">{t('transactions.resetFilter')}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const emptyMonth = (
     <View className="items-center px-8 pt-6">
       <View className="h-36 w-36 items-center justify-center rounded-full bg-blue-100/70 dark:bg-blue-950">
         <View className="h-24 w-24 items-center justify-center rounded-3xl bg-white dark:bg-slate-800" style={cardShadow}>
@@ -229,7 +247,11 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
         <Text className="text-base font-semibold text-white">{t('transactions.add')}</Text>
       </TouchableOpacity>
     </View>
-  ) : null;
+  );
+
+  const empty = loading ? null : filtered ? noMatches : emptyMonth;
+  // The empty month has its own big «Добавить»; everywhere else, the floating one stays.
+  const showFab = sections.length > 0 || filtered;
 
   return (
     <View className="flex-1 bg-[#f4f6fd] dark:bg-slate-950">
@@ -260,7 +282,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
         contentContainerStyle={{ paddingBottom: 96 }}
       />
 
-      {sections.length > 0 ? (
+      {showFab ? (
         <TouchableOpacity
           onPress={() => navigation.navigate('TransactionForm', undefined)}
           accessibilityLabel={t('transactions.add')}
