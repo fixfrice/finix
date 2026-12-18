@@ -124,6 +124,17 @@ describe('accrueDeposits', () => {
     expect(accrualsOf(db, deposit.id)[0].amount).toBe(1_972_603); // + 1 000 000 ₸ for 17 days
   });
 
+  it('without capitalization, keeps the principal earning after the paid interest is withdrawn', async () => {
+    const { db, card, deposit } = await setup();
+    db.update(depositTerms).set({ capitalization: 'none' }).run();
+    accrueDeposits(db, '2025-02-01');
+
+    const interestOnly = { date: '2025-02-10', amount: JANUARY, type: 'transfer' as const, accountId: deposit.id, toAccountId: card.id };
+    await createTransaction(db, interestOnly, '2025-03-01');
+
+    expect(accrualsOf(db, deposit.id).map((r) => r.amount)).toEqual([JANUARY, 1_150_685]); // 28 days on 1 000 000 ₸
+  });
+
   it('refuses to delete an accrual', async () => {
     const { db, deposit } = await setup();
     accrueDeposits(db, '2025-02-01');

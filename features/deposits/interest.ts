@@ -86,47 +86,83 @@ export function accrualPeriods(terms: AccrualTerms, until: string): Period[] {
 }
 
 /**
- * Accruals for every closed period up to today, in order, so that with monthly capitalization
- * each one joins the balance of the next. `events` are the deposit's movements without interest;
- * edited accruals are not recomputed, but their amount still compounds.
+ * What earns interest, from the deposit's movements (without interest) and its paid interest.
+ * Monthly: both. None: paid interest is not principal, and a withdrawal takes from it first;
+ * only what exceeds it lowers the principal. Interest paid on a day is there before that day's
+ * movements.
+ */
+export function earningBase(
+  capitalization: AccrualTerms['capitalization'],
+  movements: BalanceEvent[],
+  paid: BalanceEvent[]
+): BalanceEvent[] {
+  if (capitalization === 'monthly') return [...movements, ...paid];
+  const timeline = [...paid.map((e) => ({ ...e, interest: true })), ...movements.map((e) => ({ ...e, interest: false }))].sort(
+    (a, b) => a.date.localeCompare(b.date) || Number(b.interest) - Number(a.interest)
+  );
+  let unwithdrawn = 0;
+  const base: BalanceEvent[] = [];
+  for (const { date, amount, interest } of timeline) {
+    if (interest) unwithdrawn += amount;
+    else if (amount >= 0) base.push({ date, amount });
+    else {
+      const fromInterest = Math.min(unwithdrawn, -amount);
+      unwithdrawn -= fromInterest;
+      if (amount + fromInterest < 0) base.push({ date, amount: amount + fromInterest });
+    }
+  }
+  return base;
+}
+
+/**
+ * Accruals for every closed period up to today, in order, so that each one is paid before the
+ * next is computed: it compounds when capitalized, and a later withdrawal takes from it when
+ * not. `movements` exclude interest; edited accruals are not recomputed, but their amount counts.
  */
 export function planAccruals(
   terms: AccrualTerms,
   rates: Rate[],
-  events: BalanceEvent[],
+  movements: BalanceEvent[],
   existing: Map<string, ExistingAccrual>,
   today: string
 ): Accrual[] {
-  const base = [...events];
+  const paid: BalanceEvent[] = [];
   const plan: Accrual[] = [];
   for (const p of accrualPeriods(terms, today)) {
     const kept = existing.get(p.period);
-    const amount = kept?.edited ? kept.amount : accrueInterest(base, rates, p);
+    const amount = kept?.edited ? kept.amount : accrueInterest(earningBase(terms.capitalization, movements, paid), rates, p);
     if (!kept?.edited) plan.push({ period: p.period, date: p.end, amount });
-    if (terms.capitalization === 'monthly') base.push({ date: p.end, amount });
+    paid.push({ date: p.end, amount });
   }
   return plan;
 }
 
 /**
  * Interest the deposit earns this year from the start of the current period on, if the balance
- * stays as it is today. `events` are what earns: movements, plus paid interest when capitalized;
- * days already passed in the current period count with the balance they actually had.
+ * stays as it is today. `movements` exclude interest, `paid` is the interest paid so far; days
+ * already passed in the current period count with the balance they actually had.
  */
-export function forecastToYearEnd(terms: AccrualTerms, rates: Rate[], events: BalanceEvent[], today: string): number {
+export function forecastToYearEnd(
+  terms: AccrualTerms,
+  rates: Rate[],
+  movements: BalanceEvent[],
+  paid: BalanceEvent[],
+  today: string
+): number {
   const yearEnd = `${+today.slice(0, 4) + 1}-01-01`;
   const periods = accrualPeriods(terms, yearEnd);
   const lastEnd = periods.at(-1)?.end ?? terms.openedAt;
   const horizon = terms.maturesAt && terms.maturesAt < yearEnd ? terms.maturesAt : yearEnd;
   if (lastEnd < horizon) periods.push({ period: '', start: lastEnd, end: horizon });
 
-  const base = events.filter((e) => e.date <= today);
+  const known = movements.filter((e) => e.date <= today);
+  const paidSoFar = paid.filter((e) => e.date <= today);
   let total = 0;
   for (const p of periods) {
     if (p.end <= today) continue;
-    const amount = accrueInterest(base, rates, p);
+    const amount = accrueInterest(earningBase(terms.capitalization, known, paidSoFar), rates, p);
     total += amount;
-    if (terms.capitalization === 'monthly') base.push({ date: p.end, amount });
+    paidSoFar.push({ date: p.end, amount });
   }
   return total;
 }

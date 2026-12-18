@@ -147,13 +147,6 @@ export function depositMovements(db: Db, terms: Terms) {
   return { rows, events };
 }
 
-/** What earns interest on the deposit: its movements, plus paid interest when it is capitalized. */
-function earningEvents(db: Db, terms: Terms): BalanceEvent[] {
-  const { rows, events } = depositMovements(db, terms);
-  if (terms.capitalization === 'none') return events;
-  return [...events, ...rows.filter((t) => t.source === 'interest').map((t) => ({ date: t.date, amount: t.amount }))];
-}
-
 export type DepositSummary = { rateBps: number | null; accruedThisMonth: number };
 
 /** Per deposit with terms: the rate in force today and interest accrued this month. */
@@ -178,6 +171,12 @@ export async function getDepositSummaries(db: Db, today: string): Promise<Map<nu
   );
 }
 
+function forecast(db: Db, terms: Terms, rates: (typeof depositRates.$inferSelect)[], today: string): number {
+  const { rows, events } = depositMovements(db, terms);
+  const paid = rows.filter((t) => t.source === 'interest').map((t) => ({ date: t.date, amount: t.amount }));
+  return forecastToYearEnd(terms, rates, events, paid, today);
+}
+
 export async function getDepositDetails(db: Db, accountId: number, today: string) {
   const account = db.select().from(accounts).where(eq(accounts.id, accountId)).get();
   if (!account) return null;
@@ -198,6 +197,6 @@ export async function getDepositDetails(db: Db, accountId: number, today: string
     balance,
     accruedTotal,
     currentRateBps: rateOn(rates, today),
-    forecast: terms ? forecastToYearEnd(terms, rates, earningEvents(db, terms), today) : 0,
+    forecast: terms ? forecast(db, terms, rates, today) : 0,
   };
 }
