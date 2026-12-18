@@ -30,8 +30,10 @@ export function parseTerms(f: TermsFields): DepositTermsInput | string {
   const annualRateBps = parseRate(f.rate);
   if (typeof annualRateBps === 'string') return annualRateBps;
 
-  const accrualDay = f.accrualDay.trim() ? Number(f.accrualDay) : Number(f.openedAt.slice(8, 10));
-  if (!Number.isInteger(accrualDay) || accrualDay < 1 || accrualDay > 31) return 'deposits.accrualDayInvalid';
+  const dayText = f.accrualDay.trim() || f.openedAt.slice(8, 10);
+  if (!/^\d{1,2}$/.test(dayText)) return 'deposits.accrualDayInvalid';
+  const accrualDay = Number(dayText);
+  if (accrualDay < 1 || accrualDay > 31) return 'deposits.accrualDayInvalid';
 
   if (f.maturesAt != null && f.maturesAt <= f.openedAt) return 'deposits.maturityBeforeOpening';
 

@@ -44,7 +44,11 @@ describe('parseTerms', () => {
   it('names the invalid field', () => {
     expect(parseTerms({ ...fields, rate: '-5' })).toBe('deposits.rateFormat');
     expect(parseTerms({ ...fields, rate: '101' })).toBe('deposits.rateInvalid');
-    expect(parseTerms({ ...fields, accrualDay: '32' })).toBe('deposits.accrualDayInvalid');
+    for (const accrualDay of ['32', '0', '1e1', '0x1F', '5.0', '-5', '+5', '015']) {
+      expect(parseTerms({ ...fields, accrualDay })).toBe('deposits.accrualDayInvalid');
+    }
+    expect(parseTerms({ ...fields, accrualDay: ' 31 ' })).toMatchObject({ accrualDay: 31 });
+    expect(parseTerms({ ...fields, accrualDay: '05' })).toMatchObject({ accrualDay: 5 });
     expect(parseTerms({ ...fields, maturesAt: '2026-03-14' })).toBe('deposits.maturityBeforeOpening');
     expect(parseTerms({ ...fields, maturesAt: '2026-01-01' })).toBe('deposits.maturityBeforeOpening');
     expect(parseTerms({ ...fields, minBalance: '-100' })).toBe('deposits.minBalanceInvalid');
