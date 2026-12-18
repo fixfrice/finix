@@ -170,7 +170,17 @@ describe('balance after recomputation', () => {
     const backdated = createTransaction(db, { date: '2025-01-02', amount: all, type: 'transfer', accountId: deposit.id, toAccountId: card.id });
 
     await expect(backdated).rejects.toBeInstanceOf(InsufficientFundsError);
+    // The whole shortfall is interest taken back: the withdrawal alone would have left exactly 0.
+    const error: InsufficientFundsError = await backdated.catch((e) => e);
+    expect(error.interestLost).toBeGreaterThan(0);
+    expect(error.projectedBalance).toBe(-error.interestLost);
     expect(snapshot()).toEqual(before);
+  });
+
+  it('reports no interest lost for a plain overdraft', async () => {
+    const { db, card, deposit, balanceOf } = await accrued();
+    const today = { date: currentDate(), amount: (await balanceOf(deposit.id)) + 1, type: 'transfer' as const, accountId: deposit.id, toAccountId: card.id };
+    await expect(createTransaction(db, today)).rejects.toMatchObject({ projectedBalance: -1, interestLost: 0 });
   });
 
   it('refuses a backdated withdrawal down to min_balance that the lost interest would break', async () => {
@@ -181,7 +191,8 @@ describe('balance after recomputation', () => {
 
     const backdated = createTransaction(db, { date: '2025-01-02', amount: toMinimum, type: 'transfer', accountId: deposit.id, toAccountId: card.id });
 
-    await expect(backdated).rejects.toMatchObject({ reason: 'min-balance' });
+    await expect(backdated).rejects.toMatchObject({ reason: 'min-balance', interestLost: expect.any(Number) });
+    expect(((await backdated.catch((e) => e)) as DepositTermsError).interestLost).toBeGreaterThan(0);
     await expect(backdated).rejects.toBeInstanceOf(DepositTermsError);
     expect(snapshot()).toEqual(before);
   });

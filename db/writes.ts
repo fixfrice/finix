@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from './types';
 import { accounts, transactions, budgets, categories, accountBalances, depositTerms, depositRates } from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
@@ -6,15 +6,18 @@ import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/c
 import { currentDate } from '../shared/store/monthUtils';
 import { accrueDeposits } from './interest';
 
+/** `interestLost`: interest already paid that the write's recomputation took back, in tiyn. */
 export class InsufficientFundsError extends Error {
   accountId: number;
   projectedBalance: number;
+  interestLost: number;
 
-  constructor(accountId: number, projectedBalance: number) {
+  constructor(accountId: number, projectedBalance: number, interestLost = 0) {
     super(`Account ${accountId} would go negative (projected balance ${projectedBalance})`);
     this.name = 'InsufficientFundsError';
     this.accountId = accountId;
     this.projectedBalance = projectedBalance;
+    this.interestLost = interestLost;
   }
 }
 
@@ -28,7 +31,8 @@ export class SameAccountTransferError extends Error {
 export class DepositTermsError extends Error {
   constructor(
     public accountId: number,
-    public reason: 'no-withdrawal' | 'min-balance' | 'type-locked'
+    public reason: 'no-withdrawal' | 'min-balance' | 'type-locked',
+    public interestLost = 0
   ) {
     super(`Deposit ${accountId} terms forbid this write (${reason})`);
     this.name = 'DepositTermsError';
@@ -51,6 +55,13 @@ type Touch = { accountId: number; netEffect: number; withdraws: boolean };
 const balanceOf = (tx: DbTx, accountId: number) =>
   tx.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get()?.balance ?? 0;
 
+const interestPaid = (tx: DbTx, accountId: number) =>
+  tx
+    .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
+    .from(transactions)
+    .where(and(eq(transactions.accountId, accountId), eq(transactions.source, 'interest')))
+    .get()?.total ?? 0;
+
 /**
  * Runs a write, recomputes the touched deposits' interest, then checks their balances. The check
  * has to come after the recomputation: a backdated withdrawal also takes back interest already
@@ -71,17 +82,19 @@ function guardedWrite(tx: DbTx, touches: Touch[], write: () => void): void {
     if (netEffect < 0 && withdraws && terms && !terms.canWithdraw && !matured) {
       throw new DepositTermsError(accountId, 'no-withdrawal');
     }
-    return [{ accountId, before: balanceOf(tx, accountId), minBalance: matured ? 0 : (terms?.minBalance ?? 0) }];
+    const minBalance = matured ? 0 : (terms?.minBalance ?? 0);
+    return [{ accountId, before: balanceOf(tx, accountId), interestBefore: interestPaid(tx, accountId), minBalance }];
   });
 
   write();
   accrueDeposits(tx, today, touches.map((t) => t.accountId));
 
-  for (const { accountId, before, minBalance } of deposits) {
+  for (const { accountId, before, interestBefore, minBalance } of deposits) {
     const after = balanceOf(tx, accountId);
     if (after >= before) continue;
-    if (after < 0) throw new InsufficientFundsError(accountId, after);
-    if (after < minBalance) throw new DepositTermsError(accountId, 'min-balance');
+    const interestLost = Math.max(0, interestBefore - interestPaid(tx, accountId));
+    if (after < 0) throw new InsufficientFundsError(accountId, after, interestLost);
+    if (after < minBalance) throw new DepositTermsError(accountId, 'min-balance', interestLost);
   }
 }
 

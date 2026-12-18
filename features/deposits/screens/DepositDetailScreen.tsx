@@ -6,7 +6,7 @@ import { getDb } from '../../../db/client';
 import { getAccountsWithBalances, getDepositDetails, getTransactionsForMonth } from '../../../db/queries';
 import { setDepositRate } from '../../../db/writes';
 import { formatRate } from '../../../lib/money';
-import { writeErrorKey } from '../../../shared/writeErrorKey';
+import { writeErrorText } from '../../../shared/writeErrorText';
 import { parseRate } from '../termsForm';
 import { currentDate } from '../../../shared/store/monthUtils';
 import Money from '../../../shared/components/Money';
@@ -75,7 +75,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
       await setDepositRate(getDb(), accountId, rateFrom, bps);
     } catch (e) {
       console.warn('[deposits] rate change failed', e);
-      return setError(t(writeErrorKey(e) ?? 'common.saveFailed'));
+      return setError(writeErrorText(e, t) ?? t('common.saveFailed'));
     }
     setRateText('');
     load();

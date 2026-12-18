@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '../../../db/client';
 import { accounts } from '../../../db/schema';
 import { createAccount, updateAccount } from '../../../db/writes';
-import { writeErrorKey } from '../../../shared/writeErrorKey';
+import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import AccountTypeSegmented, { type AccountType } from '../components/AccountTypeSegmented';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
@@ -64,8 +64,7 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
       }
       navigation.goBack();
     } catch (e) {
-      const key = writeErrorKey(e);
-      setError(key ? t(key) : String(e));
+      setError(writeErrorText(e, t) ?? String(e));
     } finally {
       setSaving(false);
     }

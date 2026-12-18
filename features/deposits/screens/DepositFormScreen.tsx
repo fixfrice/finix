@@ -5,7 +5,7 @@ import { getDb } from '../../../db/client';
 import { getAccountsWithBalances } from '../../../db/queries';
 import { createDeposit, setDepositTerms } from '../../../db/writes';
 import { toMinorUnits } from '../../../lib/money';
-import { writeErrorKey } from '../../../shared/writeErrorKey';
+import { writeErrorText } from '../../../shared/writeErrorText';
 import { parseTerms } from '../termsForm';
 import { currentDate } from '../../../shared/store/monthUtils';
 import DateField from '../../../shared/components/DateField';
@@ -93,7 +93,7 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
       navigation.goBack();
     } catch (e) {
       console.warn('[deposits] save failed', e);
-      setError(t(writeErrorKey(e) ?? 'common.saveFailed'));
+      setError(writeErrorText(e, t) ?? t('common.saveFailed'));
     } finally {
       setSaving(false);
     }

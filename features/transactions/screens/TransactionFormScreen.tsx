@@ -12,7 +12,7 @@ import {
   deleteTransaction,
   createCategory,
 } from '../../../db/writes';
-import { writeErrorKey } from '../../../shared/writeErrorKey';
+import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import { selectDefaultAccount } from '../accountSelection';
 import TransactionTypeSegmented, { type TransactionType } from '../components/TransactionTypeSegmented';
@@ -40,10 +40,7 @@ type Props = NativeStackScreenProps<{ TransactionForm: TransactionFormParams }, 
 export default function TransactionFormScreen({ route, navigation }: Props) {
   const { t } = useTranslation();
   const id = route.params?.id;
-  const errorText = (e: unknown) => {
-    const key = writeErrorKey(e);
-    return key ? t(key) : String(e);
-  };
+  const errorText = (e: unknown) => writeErrorText(e, t) ?? String(e);
   const isEdit = id != null;
 
   const [type, setType] = useState<TransactionType>('expense');
