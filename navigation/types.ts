@@ -6,14 +6,24 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 // likely be refined once the real forms (features/transactions, features/accounts, etc.) are
 // designed in detail. { id } present means "edit", absent/undefined means "add".
 
+// Add mode may be prefilled, e.g. a deposit's "Пополнить"/"Снять" opens a transfer with one side set.
+export type TransactionFormParams =
+  | { id?: number; type?: 'transfer'; accountId?: number; toAccountId?: number }
+  | undefined;
+
 export type TransactionsStackParamList = {
   TransactionsList: undefined;
-  TransactionForm: { id?: number } | undefined;
+  TransactionForm: TransactionFormParams;
 };
 
 export type AccountsStackParamList = {
   AccountsList: undefined;
   AccountForm: { id?: number } | undefined;
+  // accountId: give an existing deposit terms instead of creating a new one.
+  DepositForm: { accountId?: number } | undefined;
+  DepositDetail: { accountId: number };
+  // Same screen as in the Transactions stack, so "back" returns to the deposit.
+  TransactionForm: TransactionFormParams;
 };
 
 export type BudgetsStackParamList = {

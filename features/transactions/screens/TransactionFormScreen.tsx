@@ -20,7 +20,8 @@ import TransactionTypeSegmented, { type TransactionType } from '../components/Tr
 import NumericKeypad from '../components/NumericKeypad';
 import CategoryGrid from '../components/CategoryGrid';
 import SelectField from '../../../shared/components/SelectField';
-import type { TransactionsStackScreenProps } from '../../../navigation/types';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { TransactionFormParams } from '../../../navigation/types';
 
 function todayIso(): string {
   const d = new Date();
@@ -40,7 +41,10 @@ function writeErrorKey(e: unknown): string | null {
   return null;
 }
 
-export default function TransactionFormScreen({ route, navigation }: TransactionsStackScreenProps<'TransactionForm'>) {
+// Registered in the Transactions and the Accounts stacks; it only reads params and goes back.
+type Props = NativeStackScreenProps<{ TransactionForm: TransactionFormParams }, 'TransactionForm'>;
+
+export default function TransactionFormScreen({ route, navigation }: Props) {
   const { t } = useTranslation();
   const id = route.params?.id;
   const errorText = (e: unknown) => {
@@ -60,6 +64,7 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
   const [isUnplanned, setIsUnplanned] = useState(false);
   const [showAccountChips, setShowAccountChips] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [isAccrual, setIsAccrual] = useState(false);
 
   const [accounts, setAccounts] = useState<Awaited<ReturnType<typeof getAccountsWithBalances>>>([]);
   const [categories, setCategories] = useState<Awaited<ReturnType<typeof getCategories>>>([]);
@@ -89,8 +94,13 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
           setCategoryId(tx.categoryId);
           setNote(tx.note ?? '');
           setIsUnplanned(tx.isUnplanned);
+          setIsAccrual(tx.source === 'interest');
         }
         setShowAccountChips(true); // editing is deliberate -- always show the full picker
+      } else if (route.params?.type) {
+        setType(route.params.type);
+        setAccountId(route.params.accountId ?? null);
+        setToAccountId(route.params.toAccountId ?? null);
       } else if (acc.length > 0) {
         const defaultId = selectDefaultAccount(acc);
         if (defaultId != null) {
@@ -218,89 +228,97 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
 
   return (
     <ScrollView className="flex-1 bg-white dark:bg-slate-950" contentContainerClassName="gap-5 p-4">
-      <TransactionTypeSegmented value={type} onChange={setType} />
+      {isAccrual ? (
+        <Text className="text-sm text-gray-500 dark:text-slate-400">{t('deposits.interestEditHint')}</Text>
+      ) : (
+        <TransactionTypeSegmented value={type} onChange={setType} />
+      )}
 
       <NumericKeypad value={amountText} onChange={setAmountText} />
 
-      <TouchableOpacity
-        onPress={() => setShowDatePicker(true)}
-        className="self-center rounded-full bg-gray-100 px-4 py-1.5 dark:bg-slate-800"
-      >
-        <Text className="text-sm text-gray-700 dark:text-slate-300">{date}</Text>
-      </TouchableOpacity>
-      {showDatePicker ? (
-        <DateTimePicker
-          value={parseIsoDate(date)}
-          mode="date"
-          onChange={(_event, selectedDate) => {
-            setShowDatePicker(false);
-            if (selectedDate) {
-              const d = selectedDate;
-              setDate(
-                `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-              );
-            }
-          }}
-        />
-      ) : null}
-
-      {type === 'transfer' ? (
+      {isAccrual ? null : (
         <>
-          <SelectField
-            label={t('transactions.fromAccount')}
-            value={accountId}
-            options={accountOptions}
-            placeholder={t('transactions.account')}
-            onChange={setAccountId}
-          />
-          <SelectField
-            label={t('transactions.toAccount')}
-            value={toAccountId}
-            options={accountOptions}
-            placeholder={t('transactions.account')}
-            onChange={setToAccountId}
-          />
-        </>
-      ) : (
-        <>
-          <View>
-            <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('transactions.account')}</Text>
-            {showAccountChips ? (
-              <View className="flex-row flex-wrap gap-2">
-                {accounts.map((a) => {
-                  const active = a.id === accountId;
-                  return (
-                    <TouchableOpacity
-                      key={a.id}
-                      onPress={() => setAccountId(a.id)}
-                      className={`rounded-full px-3 py-1.5 ${active ? 'bg-blue-600' : 'bg-gray-100 dark:bg-slate-800'}`}
-                    >
-                      <Text className={active ? 'text-sm text-white' : 'text-sm text-gray-700 dark:text-slate-300'}>
-                        {a.name}
-                      </Text>
-                    </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setShowDatePicker(true)}
+            className="self-center rounded-full bg-gray-100 px-4 py-1.5 dark:bg-slate-800"
+          >
+            <Text className="text-sm text-gray-700 dark:text-slate-300">{date}</Text>
+          </TouchableOpacity>
+          {showDatePicker ? (
+            <DateTimePicker
+              value={parseIsoDate(date)}
+              mode="date"
+              onChange={(_event, selectedDate) => {
+                setShowDatePicker(false);
+                if (selectedDate) {
+                  const d = selectedDate;
+                  setDate(
+                    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
                   );
-                })}
-              </View>
-            ) : (
-              <View className="flex-row items-center gap-2">
-                <Text className="text-base text-gray-900 dark:text-white">{selectedAccountName}</Text>
-                <TouchableOpacity onPress={() => setShowAccountChips(true)}>
-                  <Text className="text-sm text-blue-600 dark:text-blue-400">{t('common.edit')}</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-
-          <View>
-            <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('transactions.category')}</Text>
-            <CategoryGrid
-              categories={categoryOptions}
-              selectedId={categoryId}
-              onSelect={setCategoryId}
-              onCreate={handleCreateCategory}
+                }
+              }}
             />
-          </View>
+          ) : null}
+
+          {type === 'transfer' ? (
+            <>
+              <SelectField
+                label={t('transactions.fromAccount')}
+                value={accountId}
+                options={accountOptions}
+                placeholder={t('transactions.account')}
+                onChange={setAccountId}
+              />
+              <SelectField
+                label={t('transactions.toAccount')}
+                value={toAccountId}
+                options={accountOptions}
+                placeholder={t('transactions.account')}
+                onChange={setToAccountId}
+              />
+            </>
+          ) : (
+            <>
+              <View>
+                <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('transactions.account')}</Text>
+                {showAccountChips ? (
+                  <View className="flex-row flex-wrap gap-2">
+                    {accounts.map((a) => {
+                      const active = a.id === accountId;
+                      return (
+                        <TouchableOpacity
+                          key={a.id}
+                          onPress={() => setAccountId(a.id)}
+                          className={`rounded-full px-3 py-1.5 ${active ? 'bg-blue-600' : 'bg-gray-100 dark:bg-slate-800'}`}
+                        >
+                          <Text className={active ? 'text-sm text-white' : 'text-sm text-gray-700 dark:text-slate-300'}>
+                            {a.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <View className="flex-row items-center gap-2">
+                    <Text className="text-base text-gray-900 dark:text-white">{selectedAccountName}</Text>
+                    <TouchableOpacity onPress={() => setShowAccountChips(true)}>
+                      <Text className="text-sm text-blue-600 dark:text-blue-400">{t('common.edit')}</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+
+              <View>
+                <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('transactions.category')}</Text>
+                <CategoryGrid
+                  categories={categoryOptions}
+                  selectedId={categoryId}
+                  onSelect={setCategoryId}
+                  onCreate={handleCreateCategory}
+                />
+              </View>
+            </>
+          )}
         </>
       )}
 
@@ -341,7 +359,7 @@ export default function TransactionFormScreen({ route, navigation }: Transaction
         <Text className="text-base font-semibold text-white">{t('common.save')}</Text>
       </TouchableOpacity>
 
-      {isEdit ? (
+      {isEdit && !isAccrual ? (
         <TouchableOpacity
           onPress={handleDelete}
           className="items-center rounded-lg border border-red-300 py-3 dark:border-red-800"

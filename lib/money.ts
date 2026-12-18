@@ -23,6 +23,11 @@ export function toMinorUnits(input: string): number {
   return Math.round(parseDecimal(input, 'amount') * 100);
 }
 
+/** Basis points as a percentage for display: 1550 → "15,5 %". */
+export function formatRate(bps: number): string {
+  return new Intl.NumberFormat('ru-KZ', { style: 'percent', maximumFractionDigits: 2 }).format(bps / 10_000);
+}
+
 /** Parses a user-entered percentage ("15,5") into integer basis points (1550). */
 export function toBasisPoints(input: string): number {
   return Math.round(parseDecimal(input, 'rate') * 100);
