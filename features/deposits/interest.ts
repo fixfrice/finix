@@ -48,6 +48,13 @@ export function accrueInterest(events: BalanceEvent[], rates: Rate[], period: Pi
   return Number((total * 2n + DAY_COUNT_DENOMINATOR) / (2n * DAY_COUNT_DENOMINATOR));
 }
 
+/** The rate in force on `date`, or null before the first one. */
+export function rateOn(rates: Rate[], date: string): number | null {
+  let found: Rate | null = null;
+  for (const r of rates) if (r.validFrom <= date && (!found || r.validFrom > found.validFrom)) found = r;
+  return found?.annualRateBps ?? null;
+}
+
 /** Accrual date in a month: accrualDay, or the month's last day when the month is shorter. */
 function scheduledAccrual(year: number, monthIndex: number, accrualDay: number): number {
   const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();

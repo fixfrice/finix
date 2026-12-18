@@ -1,4 +1,4 @@
-import { formatMoney, toMinorUnits, toMajorUnits } from '../money';
+import { formatMoney, toBasisPoints, toMinorUnits, toMajorUnits } from '../money';
 
 // Intl's ru-KZ currency format uses U+00A0 (non-breaking space) as both the thousands
 // separator and before the currency symbol -- not a regular space. Spelled out explicitly
@@ -64,5 +64,17 @@ describe('toMajorUnits', () => {
 
   it('handles zero', () => {
     expect(toMajorUnits(0)).toBe(0);
+  });
+});
+
+describe('toBasisPoints', () => {
+  it('parses a percentage into integer basis points', () => {
+    expect(toBasisPoints('15')).toBe(1500);
+    expect(toBasisPoints('15,5')).toBe(1550);
+    expect(toBasisPoints(' 0.25 ')).toBe(25);
+  });
+
+  it('throws on an unparseable string', () => {
+    expect(() => toBasisPoints('много')).toThrow('Invalid rate');
   });
 });

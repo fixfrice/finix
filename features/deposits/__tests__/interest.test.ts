@@ -1,4 +1,4 @@
-import { accrualPeriods, accrueInterest, forecastToYearEnd, planAccruals, type AccrualTerms } from '../interest';
+import { accrualPeriods, accrueInterest, forecastToYearEnd, planAccruals, rateOn, type AccrualTerms } from '../interest';
 
 // Expected values are Σ(balance × bps × days) / (10 000 × 365), rounded half-up, worked out by hand.
 const MILLION = 100_000_000; // 1 000 000 ₸ in tiyn
@@ -104,5 +104,17 @@ describe('forecastToYearEnd', () => {
     expect(forecastToYearEnd(t, rate15, MILLION, '2026-12-01')).toBe(1_273_973);
     expect(forecastToYearEnd({ ...t, maturesAt: '2026-12-02' }, rate15, MILLION, '2026-12-01')).toBe(41_096);
     expect(forecastToYearEnd({ ...t, maturesAt: '2026-06-01' }, rate15, MILLION, '2026-12-01')).toBe(0);
+  });
+});
+
+describe('rateOn', () => {
+  it('picks the latest rate valid on the day, whatever the input order', () => {
+    const rates = [
+      { validFrom: '2026-06-01', annualRateBps: 1200 },
+      { validFrom: '2026-01-01', annualRateBps: 1500 },
+    ];
+    expect(rateOn(rates, '2025-12-31')).toBeNull();
+    expect(rateOn(rates, '2026-05-31')).toBe(1500);
+    expect(rateOn(rates, '2026-06-01')).toBe(1200);
   });
 });

@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from './types';
-import { accounts, transactions, budgets, categories, accountBalances, depositTerms } from './schema';
+import { accounts, transactions, budgets, categories, accountBalances, depositTerms, depositRates } from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
 import { currentDate } from '../shared/store/monthUtils';
@@ -97,32 +97,34 @@ function assertDistinctTransferAccounts(input: NewTransactionInput): void {
 }
 
 export async function createTransaction(db: Db, input: NewTransactionInput): Promise<void> {
+  db.transaction((tx) => insertTransaction(tx, input));
+}
+
+function insertTransaction(tx: DbTx, input: NewTransactionInput): void {
   assertDistinctTransferAccounts(input);
-  db.transaction((tx) => {
-    const effect: TransactionEffectInput = {
-      type: input.type,
-      amount: input.amount,
-      accountId: input.accountId,
-      toAccountId: input.toAccountId ?? null,
-    };
+  const effect: TransactionEffectInput = {
+    type: input.type,
+    amount: input.amount,
+    accountId: input.accountId,
+    toAccountId: input.toAccountId ?? null,
+  };
 
-    for (const accountId of touchedAccountIds(effect)) {
-      assertAccountCanAbsorb(tx, accountId, signedEffectOnAccount(effect, accountId), withdrawalDate(effect, accountId, input.date));
-    }
+  for (const accountId of touchedAccountIds(effect)) {
+    assertAccountCanAbsorb(tx, accountId, signedEffectOnAccount(effect, accountId), withdrawalDate(effect, accountId, input.date));
+  }
 
-    tx.insert(transactions).values({
-      date: input.date,
-      amount: input.amount,
-      type: input.type,
-      categoryId: input.categoryId ?? null,
-      accountId: input.accountId,
-      toAccountId: input.toAccountId ?? null,
-      isUnplanned: input.isUnplanned ?? false,
-      note: input.note ?? null,
-    }).run();
+  tx.insert(transactions).values({
+    date: input.date,
+    amount: input.amount,
+    type: input.type,
+    categoryId: input.categoryId ?? null,
+    accountId: input.accountId,
+    toAccountId: input.toAccountId ?? null,
+    isUnplanned: input.isUnplanned ?? false,
+    note: input.note ?? null,
+  }).run();
 
-    accrueDeposits(tx, currentDate(), touchedAccountIds(effect));
-  });
+  accrueDeposits(tx, currentDate(), touchedAccountIds(effect));
 }
 
 /**
@@ -331,5 +333,61 @@ export async function deleteCategory(db: Db, id: number): Promise<void> {
     }
 
     tx.delete(categories).where(eq(categories.id, id)).run();
+  });
+}
+
+export type DepositTermsInput = {
+  openedAt: string;
+  maturesAt?: string | null;
+  capitalization: 'monthly' | 'none';
+  accrualDay: number;
+  canWithdraw: boolean;
+  minBalance?: number | null;
+  annualRateBps: number;
+};
+
+function insertDepositTerms(tx: DbTx, accountId: number, { annualRateBps, ...terms }: DepositTermsInput): void {
+  tx.insert(depositTerms).values({ accountId, ...terms }).run();
+  tx.insert(depositRates).values({ accountId, validFrom: terms.openedAt, annualRateBps }).run();
+}
+
+export type NewDepositInput = DepositTermsInput & { name: string; initial?: { amount: number; fromAccountId: number } };
+
+/** Account, terms, first rate and the opening transfer in one transaction: all or nothing. */
+export async function createDeposit(db: Db, { name, initial, ...terms }: NewDepositInput): Promise<number> {
+  return db.transaction((tx) => {
+    const { id } = tx.insert(accounts).values({ name, type: 'deposit' }).returning({ id: accounts.id }).get();
+    insertDepositTerms(tx, id, terms);
+    if (initial) {
+      insertTransaction(tx, {
+        date: terms.openedAt,
+        amount: initial.amount,
+        type: 'transfer',
+        accountId: initial.fromAccountId,
+        toAccountId: id,
+      });
+    }
+    return id;
+  });
+}
+
+/** Terms for a deposit account that has none yet; what it already holds earns from openedAt. */
+export async function setDepositTerms(db: Db, accountId: number, terms: DepositTermsInput): Promise<void> {
+  db.transaction((tx) => {
+    const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
+    if (account?.type !== 'deposit') throw new Error(`Account ${accountId} is not a deposit`);
+    insertDepositTerms(tx, accountId, terms);
+    accrueDeposits(tx, currentDate(), [accountId]);
+  });
+}
+
+/** Adds a rate from validFrom on (replacing one set for the same day) and recomputes accruals. */
+export async function setDepositRate(db: Db, accountId: number, validFrom: string, annualRateBps: number): Promise<void> {
+  db.transaction((tx) => {
+    tx.insert(depositRates)
+      .values({ accountId, validFrom, annualRateBps })
+      .onConflictDoUpdate({ target: [depositRates.accountId, depositRates.validFrom], set: { annualRateBps } })
+      .run();
+    accrueDeposits(tx, currentDate(), [accountId]);
   });
 }

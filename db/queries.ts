@@ -1,6 +1,7 @@
 import { eq, and, or, sql, desc } from 'drizzle-orm';
 import type { Db } from './types';
-import { accounts, categories, budgets, transactions, accountBalances } from './schema';
+import { accounts, categories, budgets, transactions, accountBalances, depositTerms, depositRates } from './schema';
+import { forecastToYearEnd, rateOn } from '../features/deposits/interest';
 
 export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
   if (opts?.includeArchived) {
@@ -124,4 +125,55 @@ export async function getTransactionsForMonth(db: Db, filters: TransactionFilter
     .from(transactions)
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(transactions.date), desc(transactions.id));
+}
+
+export type DepositSummary = { hasTerms: boolean; rateBps: number | null; accruedThisMonth: number };
+
+/** Per deposit account: whether it has terms, the rate in force today and interest accrued this month. */
+export async function getDepositSummaries(db: Db, today: string): Promise<Map<number, DepositSummary>> {
+  const terms = db.select({ accountId: depositTerms.accountId }).from(depositTerms).all();
+  const rates = db.select().from(depositRates).all();
+  const accrued = db
+    .select({ accountId: transactions.accountId, total: sql<number>`SUM(${transactions.amount})` })
+    .from(transactions)
+    .where(and(eq(transactions.source, 'interest'), sql`strftime('%Y-%m', ${transactions.date}) = ${today.slice(0, 7)}`))
+    .groupBy(transactions.accountId)
+    .all();
+
+  return new Map(
+    terms.map(({ accountId }) => [
+      accountId,
+      {
+        hasTerms: true,
+        rateBps: rateOn(rates.filter((r) => r.accountId === accountId), today),
+        accruedThisMonth: accrued.find((a) => a.accountId === accountId)?.total ?? 0,
+      },
+    ])
+  );
+}
+
+export async function getDepositDetails(db: Db, accountId: number, today: string) {
+  const account = db.select().from(accounts).where(eq(accounts.id, accountId)).get();
+  if (!account) return null;
+  const terms = db.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get() ?? null;
+  const rates = db.select().from(depositRates).where(eq(depositRates.accountId, accountId)).orderBy(desc(depositRates.validFrom)).all();
+  const balance = db.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get()?.balance ?? 0;
+  const accruedTotal =
+    db
+      .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
+      .from(transactions)
+      .where(and(eq(transactions.accountId, accountId), eq(transactions.source, 'interest')))
+      .get()?.total ?? 0;
+  // Without capitalization, paid interest sits on the deposit but does not earn.
+  const earning = terms?.capitalization === 'none' ? balance - accruedTotal : balance;
+
+  return {
+    account,
+    terms,
+    rates,
+    balance,
+    accruedTotal,
+    currentRateBps: rateOn(rates, today),
+    forecast: terms ? forecastToYearEnd(terms, rates, earning, today) : 0,
+  };
 }
