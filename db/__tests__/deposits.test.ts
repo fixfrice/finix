@@ -220,7 +220,7 @@ describe('deposit queries', () => {
     const { db, card } = await setup();
     const id = await createDeposit(db, { ...terms, name: 'D', initial: { amount: MILLION, fromAccountId: card.id } }, TODAY);
 
-    const details = await getDepositDetails(db, id, '2025-12-01');
+    const details = await getDepositDetails(db, id, '2025-11-20');
     const balance = (await getAccountsWithBalances(db)).find((a) => a.id === id)?.balance;
     const accrued = db
       .select()
@@ -234,7 +234,7 @@ describe('deposit queries', () => {
     expect(await getDepositDetails(db, 999, '2025-12-01')).toBeNull();
   });
 
-  it('forecasts December in full on the real balance, paid interest earning only when capitalized', async () => {
+  it('forecasts November in full on the real balance, paid interest earning only when capitalized', async () => {
     const { db, card } = await setup();
     db.update(accounts).set({ openingBalance: 2 * MILLION }).where(eq(accounts.id, card.id)).run();
     const initial = { amount: MILLION, fromAccountId: card.id };
@@ -248,9 +248,11 @@ describe('deposit queries', () => {
         .all()
         .filter((t) => t.date <= date)
         .reduce((sum, t) => sum + t.amount, 0);
-    const december = (balance: number) => Math.round((balance * 1500 * 31) / 3_650_000);
+    const november = (balance: number) => Math.round((balance * 1500 * 30) / 3_650_000);
 
-    expect((await getDepositDetails(db, none, '2025-12-16'))!.forecast).toBe(JANUARY_15);
-    expect((await getDepositDetails(db, monthly, '2025-12-16'))!.forecast).toBe(december(MILLION + paidBy(monthly, '2025-12-16')));
+    // November is paid on 1 December; December's interest, paid on 1 January, is next year's.
+    expect((await getDepositDetails(db, none, '2025-11-16'))!.forecast).toBe(november(MILLION));
+    expect((await getDepositDetails(db, monthly, '2025-11-16'))!.forecast).toBe(november(MILLION + paidBy(monthly, '2025-11-16')));
+    expect((await getDepositDetails(db, monthly, '2025-12-16'))!.forecast).toBe(0);
   });
 });

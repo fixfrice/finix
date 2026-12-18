@@ -138,8 +138,9 @@ export function planAccruals(
 }
 
 /**
- * Interest the deposit earns this year from the start of the current period on, if the balance
- * stays as it is today. `movements` exclude interest, `paid` is the interest paid so far; days
+ * Interest still to be paid this year: the accruals dated after today and on or before
+ * 31 December, if the balance stays as it is today. Interest earned in December but paid in
+ * January is next year's. `movements` exclude interest, `paid` is the interest paid so far; days
  * already passed in the current period count with the balance they actually had.
  */
 export function forecastToYearEnd(
@@ -149,16 +150,10 @@ export function forecastToYearEnd(
   paid: BalanceEvent[],
   today: string
 ): number {
-  const yearEnd = `${+today.slice(0, 4) + 1}-01-01`;
-  const periods = accrualPeriods(terms, yearEnd);
-  const lastEnd = periods.at(-1)?.end ?? terms.openedAt;
-  const horizon = terms.maturesAt && terms.maturesAt < yearEnd ? terms.maturesAt : yearEnd;
-  if (lastEnd < horizon) periods.push({ period: '', start: lastEnd, end: horizon });
-
   const known = movements.filter((e) => e.date <= today);
   const paidSoFar = paid.filter((e) => e.date <= today);
   let total = 0;
-  for (const p of periods) {
+  for (const p of accrualPeriods(terms, `${today.slice(0, 4)}-12-31`)) {
     if (p.end <= today) continue;
     const amount = accrueInterest(earningBase(terms.capitalization, known, paidSoFar), rates, p);
     total += amount;
