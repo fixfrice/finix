@@ -183,6 +183,19 @@ describe('balance after recomputation', () => {
     await expect(createTransaction(db, today)).rejects.toMatchObject({ projectedBalance: -1, interestLost: 0 });
   });
 
+  it('does not count a hand edit of an accrual as interest lost', async () => {
+    const { db, card, deposit, balanceOf } = await accrued();
+    db.update(depositTerms).set({ capitalization: 'none' }).run();
+    accrueDeposits(db, currentDate());
+    await createTransaction(db, { date: currentDate(), amount: await balanceOf(deposit.id), type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    const [january] = accrualsOf(db, deposit.id);
+
+    const edit = updateTransaction(db, january.id, { ...january, amount: january.amount - 100 });
+
+    await expect(edit).rejects.toMatchObject({ projectedBalance: -100, interestLost: 0 });
+    await expect(edit).rejects.toBeInstanceOf(InsufficientFundsError);
+  });
+
   it('refuses a backdated withdrawal down to min_balance that the lost interest would break', async () => {
     const { db, card, deposit, balanceOf, snapshot } = await accrued();
     db.update(depositTerms).set({ minBalance: 50_000_000 }).run();

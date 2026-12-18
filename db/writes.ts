@@ -83,16 +83,18 @@ function guardedWrite(tx: DbTx, touches: Touch[], write: () => void): void {
       throw new DepositTermsError(accountId, 'no-withdrawal');
     }
     const minBalance = matured ? 0 : (terms?.minBalance ?? 0);
-    return [{ accountId, before: balanceOf(tx, accountId), interestBefore: interestPaid(tx, accountId), minBalance }];
+    return [{ accountId, before: balanceOf(tx, accountId), minBalance }];
   });
 
   write();
+  // Measured after the write, so a hand edit of an accrual is the user's own change, not interest lost.
+  const interestWritten = new Map(deposits.map(({ accountId }) => [accountId, interestPaid(tx, accountId)]));
   accrueDeposits(tx, today, touches.map((t) => t.accountId));
 
-  for (const { accountId, before, interestBefore, minBalance } of deposits) {
+  for (const { accountId, before, minBalance } of deposits) {
     const after = balanceOf(tx, accountId);
     if (after >= before) continue;
-    const interestLost = Math.max(0, interestBefore - interestPaid(tx, accountId));
+    const interestLost = Math.max(0, interestWritten.get(accountId)! - interestPaid(tx, accountId));
     if (after < 0) throw new InsufficientFundsError(accountId, after, interestLost);
     if (after < minBalance) throw new DepositTermsError(accountId, 'min-balance', interestLost);
   }
