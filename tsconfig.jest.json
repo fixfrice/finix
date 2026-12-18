@@ -1,8 +1,20 @@
 {
+  // ts-jest only transpiles (isolatedModules); CI type-checks the tests with tsc -p tsconfig.jest.json.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "module": "commonjs",
-    "moduleResolution": "node",
-    "types": ["jest", "node"]
-  }
+    "types": [
+      "jest",
+      "node"
+    ],
+    "isolatedModules": true,
+    "rootDir": ".",
+    "noEmit": true
+  },
+  "include": [
+    "**/__tests__/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
 }
