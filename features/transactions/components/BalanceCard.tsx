@@ -8,6 +8,8 @@ type BalanceCardProps = {
   label: string;
   /** Net worth at the end of each month, oldest first; the last one is shown. */
   history: number[];
+  /** «За месяц: +250 000 ₸ / −180 000 ₸»: the month's income and expense, transfers left out. */
+  totalsLabel: string;
   /** «+12% к ноябрю», or null when there is nothing to compare with. */
   deltaLabel: string | null;
   deltaPositive: boolean;
@@ -15,7 +17,7 @@ type BalanceCardProps = {
 
 const RADIUS = 24;
 
-export default function BalanceCard({ label, history, deltaLabel, deltaPositive }: BalanceCardProps) {
+export default function BalanceCard({ label, history, totalsLabel, deltaLabel, deltaPositive }: BalanceCardProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const balance = history[history.length - 1] ?? 0;
 
@@ -71,6 +73,9 @@ export default function BalanceCard({ label, history, deltaLabel, deltaPositive 
           <Text className="text-sm text-white/80">{label}</Text>
           <Text className="mt-1 text-4xl font-bold text-white" numberOfLines={1} adjustsFontSizeToFit>
             {formatMoney(balance)}
+          </Text>
+          <Text className="mt-1 text-sm text-white/90" numberOfLines={1} adjustsFontSizeToFit>
+            {totalsLabel}
           </Text>
           {deltaLabel ? (
             <View className="mt-3 flex-row items-center gap-1.5">

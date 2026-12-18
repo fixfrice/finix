@@ -5,7 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getTransactionsForMonth, getAccountsWithBalances, getCategories, getNetWorthAtMonthEnds } from '../../../db/queries';
+import {
+  getTransactionsForMonth,
+  getAccountsWithBalances,
+  getCategories,
+  getMonthTotals,
+  getNetWorthAtMonthEnds,
+  type MonthTotals,
+} from '../../../db/queries';
 import MonthSelector from '../../../shared/components/MonthSelector';
 import TransactionRow from '../components/TransactionRow';
 import BalanceCard from '../components/BalanceCard';
@@ -68,11 +75,12 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [history, setHistory] = useState<number[]>([]);
+  const [totals, setTotals] = useState<MonthTotals>({ income: 0, expense: 0 });
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     const months = Array.from({ length: HISTORY_MONTHS }, (_, i) => shiftMonth(month, i - HISTORY_MONTHS + 1));
-    const [tx, acc, cat, worth] = await Promise.all([
+    const [tx, acc, cat, worth, monthTotals] = await Promise.all([
       getTransactionsForMonth(getDb(), { month, accountId, unplannedOnly }),
       getAccountsWithBalances(getDb()),
       // includeArchived: true -- this list resolves category names for historical
@@ -81,11 +89,13 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
       // picker (getCategories() with no args), which correctly hides them from new entries.
       getCategories(getDb(), { includeArchived: true }),
       getNetWorthAtMonthEnds(getDb(), months),
+      getMonthTotals(getDb(), month),
     ]);
     setRows(tx);
     setAccounts(acc);
     setCategories(cat);
     setHistory(worth);
+    setTotals(monthTotals);
     setLoading(false);
   }, [month, accountId, unplannedOnly]);
 
@@ -168,7 +178,11 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
 
       <View className="px-4 pt-5">
         <BalanceCard
-          label={t('transactions.balanceFor', { month: formatMonthName(month, 'accusative') })}
+          label={t('transactions.balanceEnd')}
+          totalsLabel={t('transactions.monthTotals', {
+            income: `+${formatMoney(totals.income)}`,
+            expense: `−${formatMoney(totals.expense)}`,
+          })}
           history={history}
           deltaLabel={delta?.label ?? null}
           deltaPositive={delta?.positive ?? true}
