@@ -46,38 +46,52 @@ export class InterestDeleteError extends Error {
 // begin → callback → commit synchronously, so anything after an await would land outside it.
 type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
+type Touch = { accountId: number; netEffect: number; withdrawalDate: string | null };
+
+const balanceOf = (tx: DbTx, accountId: number) =>
+  tx.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get()?.balance ?? 0;
+
 /**
- * Only deposit accounts are protected from going negative (cash/card may legitimately go
- * negative -- a card going negative just means credit debt). Skips the check entirely for
- * a non-negative net effect, since that can never cause an overdraft.
+ * Runs a write, recomputes the touched deposits' interest, then checks their balances. The check
+ * has to come after the recomputation: a backdated withdrawal also takes back interest already
+ * paid, so the balance ends lower than the write alone says. Throwing rolls the whole write back.
  *
- * `withdrawalDate` is set when the written transaction itself takes money out of the account
- * (not for deletes): then can_withdraw applies. From maturity on, the deposit can be emptied.
+ * Only deposits are protected (cash/card may go negative -- that is credit debt), and only from
+ * writes that lower their balance. `withdrawalDate` is set when the write itself takes money out
+ * of the account: then can_withdraw applies. From maturity on, the deposit can be emptied.
  */
-function assertAccountCanAbsorb(tx: DbTx, accountId: number, netEffect: number, withdrawalDate: string | null): void {
-  if (netEffect >= 0) return;
+function guardedWrite(tx: DbTx, touches: Touch[], write: () => void): void {
+  const deposits = touches.flatMap(({ accountId, netEffect, withdrawalDate }) => {
+    const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
+    if (account?.type !== 'deposit') return [];
+    const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get();
+    const matured = withdrawalDate != null && terms?.maturesAt != null && withdrawalDate >= terms.maturesAt;
+    if (netEffect < 0 && withdrawalDate != null && terms && !terms.canWithdraw && !matured) {
+      throw new DepositTermsError(accountId, 'no-withdrawal');
+    }
+    return [{ accountId, before: balanceOf(tx, accountId), minBalance: matured ? 0 : (terms?.minBalance ?? 0) }];
+  });
 
-  const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
-  if (!account || account.type !== 'deposit') return;
+  write();
+  accrueDeposits(tx, currentDate(), touches.map((t) => t.accountId));
 
-  const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get();
-  const matured = withdrawalDate != null && terms?.maturesAt != null && withdrawalDate >= terms.maturesAt;
-  if (withdrawalDate != null && terms && !terms.canWithdraw && !matured) {
-    throw new DepositTermsError(accountId, 'no-withdrawal');
-  }
-
-  const row = tx.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get();
-  const projected = (row?.balance ?? 0) + netEffect;
-  if (projected < 0) {
-    throw new InsufficientFundsError(accountId, projected);
-  }
-  if (!matured && projected < (terms?.minBalance ?? 0)) {
-    throw new DepositTermsError(accountId, 'min-balance');
+  for (const { accountId, before, minBalance } of deposits) {
+    const after = balanceOf(tx, accountId);
+    if (after >= before) continue;
+    if (after < 0) throw new InsufficientFundsError(accountId, after);
+    if (after < minBalance) throw new DepositTermsError(accountId, 'min-balance');
   }
 }
 
-const withdrawalDate = (effect: TransactionEffectInput, accountId: number, date: string) =>
-  signedEffectOnAccount(effect, accountId) < 0 ? date : null;
+/** How a write that turns `oldEffect` (null for a new row) into `newEffect` on `date` moves an account. */
+function touch(accountId: number, newEffect: TransactionEffectInput, oldEffect: TransactionEffectInput | null, date: string): Touch {
+  const effect = signedEffectOnAccount(newEffect, accountId);
+  return {
+    accountId,
+    netEffect: effect - (oldEffect ? signedEffectOnAccount(oldEffect, accountId) : 0),
+    withdrawalDate: effect < 0 ? date : null,
+  };
+}
 
 export type NewTransactionInput = {
   date: string;
@@ -109,22 +123,20 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput): void {
     toAccountId: input.toAccountId ?? null,
   };
 
-  for (const accountId of touchedAccountIds(effect)) {
-    assertAccountCanAbsorb(tx, accountId, signedEffectOnAccount(effect, accountId), withdrawalDate(effect, accountId, input.date));
-  }
+  const touches = touchedAccountIds(effect).map((accountId) => touch(accountId, effect, null, input.date));
 
-  tx.insert(transactions).values({
-    date: input.date,
-    amount: input.amount,
-    type: input.type,
-    categoryId: input.categoryId ?? null,
-    accountId: input.accountId,
-    toAccountId: input.toAccountId ?? null,
-    isUnplanned: input.isUnplanned ?? false,
-    note: input.note ?? null,
-  }).run();
-
-  accrueDeposits(tx, currentDate(), touchedAccountIds(effect));
+  guardedWrite(tx, touches, () =>
+    tx.insert(transactions).values({
+      date: input.date,
+      amount: input.amount,
+      type: input.type,
+      categoryId: input.categoryId ?? null,
+      accountId: input.accountId,
+      toAccountId: input.toAccountId ?? null,
+      isUnplanned: input.isUnplanned ?? false,
+      note: input.note ?? null,
+    }).run()
+  );
 }
 
 /**
@@ -160,36 +172,32 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
       new Set([...touchedAccountIds(oldEffect), ...touchedAccountIds(newEffect)])
     );
 
-    for (const accountId of affectedAccountIds) {
-      const netEffect = signedEffectOnAccount(newEffect, accountId) - signedEffectOnAccount(oldEffect, accountId);
-      assertAccountCanAbsorb(tx, accountId, netEffect, withdrawalDate(newEffect, accountId, input.date));
-    }
+    const touches = affectedAccountIds.map((accountId) => touch(accountId, newEffect, oldEffect, input.date));
 
-    tx
-      .update(transactions)
-      .set({
-        date: input.date,
-        amount: input.amount,
-        type: input.type,
-        categoryId: input.categoryId ?? null,
-        accountId: input.accountId,
-        toAccountId: input.toAccountId ?? null,
-        isUnplanned: input.isUnplanned ?? false,
-        note: input.note ?? null,
-        edited: old.edited || isAccrual,
-      })
-      .where(eq(transactions.id, id))
-      .run();
-
-    accrueDeposits(tx, currentDate(), affectedAccountIds);
+    guardedWrite(tx, touches, () =>
+      tx
+        .update(transactions)
+        .set({
+          date: input.date,
+          amount: input.amount,
+          type: input.type,
+          categoryId: input.categoryId ?? null,
+          accountId: input.accountId,
+          toAccountId: input.toAccountId ?? null,
+          isUnplanned: input.isUnplanned ?? false,
+          note: input.note ?? null,
+          edited: old.edited || isAccrual,
+        })
+        .where(eq(transactions.id, id))
+        .run()
+    );
   });
 }
 
 /**
- * Delete is blocked only if it would make a deposit account's CURRENT balance negative --
- * not if some historical point in time would have gone negative had this transaction never
- * existed. Deliberate scope choice for consistency with create/edit, which also only validate
- * the current end-state, not a full running-balance-over-time replay.
+ * Delete is blocked only if it would leave a deposit's CURRENT balance (after interest is
+ * recomputed) negative or below min_balance -- not if some historical point in time would have
+ * gone negative had this transaction never existed. Same end-state-only rule as create/edit.
  */
 export async function deleteTransaction(db: Db, id: number): Promise<void> {
   db.transaction((tx) => {
@@ -204,13 +212,13 @@ export async function deleteTransaction(db: Db, id: number): Promise<void> {
       toAccountId: old.toAccountId,
     };
 
-    for (const accountId of touchedAccountIds(oldEffect)) {
-      assertAccountCanAbsorb(tx, accountId, -signedEffectOnAccount(oldEffect, accountId), null);
-    }
+    const touches = touchedAccountIds(oldEffect).map((accountId) => ({
+      accountId,
+      netEffect: -signedEffectOnAccount(oldEffect, accountId),
+      withdrawalDate: null,
+    }));
 
-    tx.delete(transactions).where(eq(transactions.id, id)).run();
-
-    accrueDeposits(tx, currentDate(), touchedAccountIds(oldEffect));
+    guardedWrite(tx, touches, () => tx.delete(transactions).where(eq(transactions.id, id)).run());
   });
 }
 
@@ -234,6 +242,8 @@ export type UpdateAccountInput = Partial<NewAccountInput> & { isArchived?: boole
  * Converting an account's type to 'deposit' is itself an integrity-sensitive write: if the
  * account is already negative (allowed while it was cash/card), flipping it to 'deposit' would
  * silently create an already-invalid deposit. Checked here, not just at transaction time.
+ * The opening balance is part of a deposit's interest base, so the write goes through the same
+ * recompute-then-check as transactions.
  */
 export async function updateAccount(db: Db, id: number, input: UpdateAccountInput): Promise<void> {
   db.transaction((tx) => {
@@ -244,7 +254,9 @@ export async function updateAccount(db: Db, id: number, input: UpdateAccountInpu
         throw new InsufficientFundsError(id, balance);
       }
     }
-    tx.update(accounts).set(input).where(eq(accounts.id, id)).run();
+    guardedWrite(tx, [{ accountId: id, netEffect: 0, withdrawalDate: null }], () =>
+      tx.update(accounts).set(input).where(eq(accounts.id, id)).run()
+    );
   });
 }
 
