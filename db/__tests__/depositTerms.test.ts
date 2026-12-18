@@ -42,10 +42,27 @@ describe('deposit terms on write', () => {
     expect(await reasonOf(updateTransaction(db, topUp.id, reversed))).toBe('no-withdrawal');
   });
 
-  it('allows withdrawing everything from maturity on', async () => {
-    const { deposit, withdraw, balanceOf } = await setup({ canWithdraw: false, minBalance: 5_000, maturesAt: '2026-06-01' });
-    expect(await reasonOf(withdraw(10_000, '2026-05-31'))).toBe('no-withdrawal');
-    await withdraw(10_000, '2026-06-01');
+  // Maturity is judged by today, not by the date the write carries.
+  it('allows withdrawing everything once the deposit has matured', async () => {
+    const { deposit, withdraw, balanceOf } = await setup({ canWithdraw: false, minBalance: 5_000, maturesAt: '2026-03-05' });
+    await withdraw(10_000, '2026-03-04');
+    expect(await balanceOf(deposit.id)).toBe(0);
+  });
+
+  it('refuses a withdrawal dated at a maturity that has not come yet', async () => {
+    const locked = await setup({ canWithdraw: false, maturesAt: '2099-01-01' });
+    expect(await reasonOf(locked.withdraw(10_000, '2099-01-01'))).toBe('no-withdrawal');
+    expect(await locked.balanceOf(locked.deposit.id)).toBe(10_000);
+
+    const floored = await setup({ minBalance: 5_000, maturesAt: '2099-01-01' });
+    expect(await reasonOf(floored.withdraw(10_000, '2099-01-01'))).toBe('min-balance');
+    expect(await floored.balanceOf(floored.deposit.id)).toBe(10_000);
+  });
+
+  it('lets a matured deposit drop below min_balance when a top-up is deleted', async () => {
+    const { db, deposit, balanceOf } = await setup({ minBalance: 4_000, maturesAt: '2026-03-05' });
+    const [topUp] = db.select().from(transactions).where(eq(transactions.toAccountId, deposit.id)).all();
+    await deleteTransaction(db, topUp.id);
     expect(await balanceOf(deposit.id)).toBe(0);
   });
 
