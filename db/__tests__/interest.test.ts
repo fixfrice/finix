@@ -70,6 +70,18 @@ describe('accrueDeposits', () => {
     expect(db.select().from(categories).where(eq(categories.name, INTEREST_CATEGORY)).all()).toHaveLength(1);
   });
 
+  it('keeps using the interest category after the user renames it', async () => {
+    const { db, deposit } = await setup();
+    accrueDeposits(db, '2025-02-01');
+    const [january] = accrualsOf(db, deposit.id);
+    db.update(categories).set({ name: 'Kaspi %' }).where(eq(categories.id, january.categoryId!)).run();
+
+    accrueDeposits(db, '2025-03-01');
+
+    expect(new Set(accrualsOf(db, deposit.id).map((r) => r.categoryId))).toEqual(new Set([january.categoryId]));
+    expect(db.select().from(categories).where(eq(categories.type, 'income')).all()).toHaveLength(1);
+  });
+
   it('catches up every missed period', async () => {
     const { db, deposit } = await setup();
     accrueDeposits(db, '2025-02-01');

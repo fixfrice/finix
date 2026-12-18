@@ -6,15 +6,16 @@ import { planAccruals } from '../features/deposits/interest';
 import { presetForCategory } from '../shared/theme/categoryPresets';
 
 export const INTEREST_CATEGORY = 'Проценты по депозиту';
+export const INTEREST_CATEGORY_KEY = 'deposit_interest';
 
+/** Found by its key, so renaming the category does not make the next accrual create another. */
 function interestCategoryId(db: Db): number {
-  const where = and(eq(categories.name, INTEREST_CATEGORY), eq(categories.type, 'income'), eq(categories.isSystem, true));
-  const found = db.select({ id: categories.id }).from(categories).where(where).get();
+  const found = db.select({ id: categories.id }).from(categories).where(eq(categories.systemKey, INTEREST_CATEGORY_KEY)).get();
   if (found) return found.id;
   const { icon, color } = presetForCategory(INTEREST_CATEGORY, 'income');
   return db
     .insert(categories)
-    .values({ name: INTEREST_CATEGORY, type: 'income', isSystem: true, icon, color })
+    .values({ name: INTEREST_CATEGORY, type: 'income', isSystem: true, systemKey: INTEREST_CATEGORY_KEY, icon, color })
     .returning({ id: categories.id })
     .get().id;
 }

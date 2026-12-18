@@ -19,7 +19,9 @@ export const categories = sqliteTable('categories', {
   isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(false),
   isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
   sortOrder: integer('sort_order').notNull().default(0),
-});
+  // Stable id of a category the app itself relies on ('deposit_interest'); the name is the user's to change.
+  systemKey: text('system_key'),
+}, (table) => [uniqueIndex('categories_system_key_unique').on(table.systemKey)]);
 
 export const budgets = sqliteTable('budgets', {
   id: integer('id').primaryKey({ autoIncrement: true }),
