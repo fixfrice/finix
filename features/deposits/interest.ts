@@ -1,0 +1,121 @@
+// Pure interest math for deposits: no db or native imports. Amounts are integer tiyn, rates are
+// basis points, dates are 'YYYY-MM-DD'. Products are summed in BigInt, so no float is involved.
+
+export type BalanceEvent = { date: string; amount: number };
+export type Rate = { validFrom: string; annualRateBps: number };
+export type AccrualTerms = {
+  openedAt: string;
+  maturesAt: string | null;
+  capitalization: 'monthly' | 'none';
+  accrualDay: number;
+};
+/** Interest for the days in [start, end), paid on `end`. `period` is the month of the scheduled accrual. */
+export type Period = { period: string; start: string; end: string };
+export type Accrual = { period: string; date: string; amount: number };
+export type ExistingAccrual = { amount: number; edited: boolean };
+
+/** Days between money landing (or leaving) and it starting (or stopping) to earn. 0 = the same day. */
+export const EARNING_LAG_DAYS = 0;
+
+const DAY_MS = 86_400_000;
+const DAY_COUNT_DENOMINATOR = 10_000n * 365n; // basis points × ACT/365
+
+const toDay = (date: string) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / DAY_MS;
+const fromDay = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * Interest on the daily balance over [start, end): each day earns balance × rate in force that
+ * day / 365, the sum is rounded half-up once. A negative balance earns nothing.
+ */
+export function accrueInterest(events: BalanceEvent[], rates: Rate[], period: Pick<Period, 'start' | 'end'>): number {
+  const start = toDay(period.start);
+  const end = toDay(period.end);
+  const effective = events
+    .map((e) => ({ day: toDay(e.date) + EARNING_LAG_DAYS, amount: e.amount }))
+    .sort((a, b) => a.day - b.day);
+  const byDate = rates.map((r) => ({ day: toDay(r.validFrom), bps: r.annualRateBps })).sort((a, b) => a.day - b.day);
+
+  let balance = 0;
+  let bps = 0;
+  let e = 0;
+  let r = 0;
+  let total = 0n;
+  for (let day = start; day < end; day++) {
+    while (e < effective.length && effective[e].day <= day) balance += effective[e++].amount;
+    while (r < byDate.length && byDate[r].day <= day) bps = byDate[r++].bps;
+    if (balance > 0) total += BigInt(balance) * BigInt(bps);
+  }
+  return Number((total * 2n + DAY_COUNT_DENOMINATOR) / (2n * DAY_COUNT_DENOMINATOR));
+}
+
+/** Accrual date in a month: accrualDay, or the month's last day when the month is shorter. */
+function scheduledAccrual(year: number, monthIndex: number, accrualDay: number): number {
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  return Date.UTC(year, monthIndex, Math.min(accrualDay, lastDay)) / DAY_MS;
+}
+
+/**
+ * Accrual periods that end on or before `until`. The first starts at openedAt; each ends on the
+ * next scheduled accrual date, the last one on maturity. A period cut by maturity keeps the label
+ * of the accrual it replaces, so labels stay unique.
+ */
+export function accrualPeriods(terms: AccrualTerms, until: string): Period[] {
+  const opened = toDay(terms.openedAt);
+  const limit = toDay(until);
+  const matures = terms.maturesAt ? toDay(terms.maturesAt) : Infinity;
+  const year = +terms.openedAt.slice(0, 4);
+  let month = +terms.openedAt.slice(5, 7) - 1;
+  if (scheduledAccrual(year, month, terms.accrualDay) <= opened) month++;
+
+  const periods: Period[] = [];
+  for (let start = opened; start < matures; month++) {
+    const scheduled = scheduledAccrual(year, month, terms.accrualDay);
+    const end = Math.min(scheduled, matures);
+    if (end > limit) break;
+    periods.push({ period: fromDay(scheduled).slice(0, 7), start: fromDay(start), end: fromDay(end) });
+    start = end;
+  }
+  return periods;
+}
+
+/**
+ * Accruals for every closed period up to today, in order, so that with monthly capitalization
+ * each one joins the balance of the next. `events` are the deposit's movements without interest;
+ * edited accruals are not recomputed, but their amount still compounds.
+ */
+export function planAccruals(
+  terms: AccrualTerms,
+  rates: Rate[],
+  events: BalanceEvent[],
+  existing: Map<string, ExistingAccrual>,
+  today: string
+): Accrual[] {
+  const base = [...events];
+  const plan: Accrual[] = [];
+  for (const p of accrualPeriods(terms, today)) {
+    const kept = existing.get(p.period);
+    const amount = kept?.edited ? kept.amount : accrueInterest(base, rates, p);
+    if (!kept?.edited) plan.push({ period: p.period, date: p.end, amount });
+    if (terms.capitalization === 'monthly') base.push({ date: p.end, amount });
+  }
+  return plan;
+}
+
+/** Interest from today to the end of the year if the balance stays as it is now. */
+export function forecastToYearEnd(terms: AccrualTerms, rates: Rate[], balance: number, today: string): number {
+  const yearEnd = `${+today.slice(0, 4) + 1}-01-01`;
+  const periods = accrualPeriods(terms, yearEnd);
+  const lastEnd = periods.at(-1)?.end ?? terms.openedAt;
+  const horizon = terms.maturesAt && terms.maturesAt < yearEnd ? terms.maturesAt : yearEnd;
+  if (lastEnd < horizon) periods.push({ period: '', start: lastEnd, end: horizon });
+
+  const base: BalanceEvent[] = [{ date: terms.openedAt, amount: balance }];
+  let total = 0;
+  for (const p of periods) {
+    if (p.end <= today) continue;
+    const amount = accrueInterest(base, rates, { start: p.start > today ? p.start : today, end: p.end });
+    total += amount;
+    if (terms.capitalization === 'monthly') base.push({ date: p.end, amount });
+  }
+  return total;
+}
