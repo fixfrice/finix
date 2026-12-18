@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { sqliteTable, sqliteView, integer, text, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, sqliteView, integer, text, uniqueIndex, index, check } from 'drizzle-orm/sqlite-core';
 
 export const accounts = sqliteTable('accounts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -41,11 +41,42 @@ export const transactions = sqliteTable('transactions', {
   isUnplanned: integer('is_unplanned', { mode: 'boolean' }).notNull().default(false),
   note: text('note'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+  // No CHECK on source: Этап 2 adds 'import', and SQLite can only change a CHECK by rebuilding the table.
+  source: text('source', { enum: ['manual', 'interest'] }).notNull().default('manual'),
+  // 'YYYY-MM' of an interest accrual; NULL on every other row, and NULLs never collide in a unique index.
+  period: text('period'),
+  edited: integer('edited', { mode: 'boolean' }).notNull().default(false),
 }, (table) => ({
   dateIdx: index('idx_tx_date').on(table.date),
   categoryIdx: index('idx_tx_category').on(table.categoryId),
   accountIdx: index('idx_tx_account').on(table.accountId),
+  toAccountIdx: index('idx_tx_to_account').on(table.toAccountId),
+  accrualUnique: uniqueIndex('transactions_account_period_unique').on(table.accountId, table.period),
 }));
+
+export const depositTerms = sqliteTable('deposit_terms', {
+  accountId: integer('account_id').primaryKey().references(() => accounts.id),
+  openedAt: text('opened_at').notNull(), // 'YYYY-MM-DD'
+  maturesAt: text('matures_at'),
+  capitalization: text('capitalization', { enum: ['monthly', 'none'] }).notNull(),
+  accrualDay: integer('accrual_day').notNull(),
+  canWithdraw: integer('can_withdraw', { mode: 'boolean' }).notNull().default(true),
+  minBalance: integer('min_balance'),
+}, (table) => [
+  check('deposit_terms_capitalization_check', sql`${table.capitalization} IN ('monthly', 'none')`),
+  check('deposit_terms_accrual_day_check', sql`${table.accrualDay} BETWEEN 1 AND 31`),
+  check('deposit_terms_min_balance_check', sql`${table.minBalance} >= 0`),
+]);
+
+export const depositRates = sqliteTable('deposit_rates', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  accountId: integer('account_id').notNull().references(() => accounts.id),
+  validFrom: text('valid_from').notNull(), // 'YYYY-MM-DD'
+  annualRateBps: integer('annual_rate_bps').notNull(), // nominal annual rate, 15% = 1500
+}, (table) => [
+  uniqueIndex('deposit_rates_account_valid_from_unique').on(table.accountId, table.validFrom),
+  check('deposit_rates_annual_rate_bps_check', sql`${table.annualRateBps} >= 0`),
+]);
 
 // The view's DDL lives in a raw-SQL migration (CASE-based aggregation isn't
 // something the query builder should express for a view definition).

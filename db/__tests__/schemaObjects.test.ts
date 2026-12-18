@@ -6,7 +6,15 @@ import { expectedSchemaObjects, migrationStatus, missingSchemaObjects } from '..
 
 describe('schema objects', () => {
   it('derives every table and view from the Drizzle schema', () => {
-    expect(expectedSchemaObjects()).toEqual(['account_balances', 'accounts', 'budgets', 'categories', 'transactions']);
+    expect(expectedSchemaObjects()).toEqual([
+      'account_balances',
+      'accounts',
+      'budgets',
+      'categories',
+      'deposit_rates',
+      'deposit_terms',
+      'transactions',
+    ]);
   });
 
   it('finds nothing missing after migrations', async () => {
