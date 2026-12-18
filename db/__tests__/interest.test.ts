@@ -10,6 +10,7 @@ import {
   InsufficientFundsError,
   InterestDeleteError,
   updateAccount,
+  setDepositRate,
 } from '../writes';
 import { getAccountsWithBalances } from '../queries';
 import { currentDate } from '../../shared/store/monthUtils';
@@ -212,6 +213,16 @@ describe('balance after recomputation', () => {
 
     await expect(deleteTransaction(db, second.id)).rejects.toBeInstanceOf(InsufficientFundsError);
     expect(snapshot()).toEqual(before);
+  });
+
+  it('refuses a backdated rate cut that the paid interest no longer covers', async () => {
+    const { db, card, deposit, balanceOf, snapshot } = await accrued();
+    await createTransaction(db, { date: currentDate(), amount: await balanceOf(deposit.id), type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    const before = snapshot();
+
+    await expect(setDepositRate(db, deposit.id, '2025-01-01', 0)).rejects.toBeInstanceOf(InsufficientFundsError);
+    expect(snapshot()).toEqual(before);
+    expect(db.select().from(depositRates).all().map((r) => r.annualRateBps)).toEqual([1500]);
   });
 
   it('recomputes interest when the opening balance changes', async () => {

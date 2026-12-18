@@ -394,18 +394,21 @@ export async function setDepositTerms(db: Db, accountId: number, terms: DepositT
   db.transaction((tx) => {
     const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
     if (account?.type !== 'deposit') throw new Error(`Account ${accountId} is not a deposit`);
-    insertDepositTerms(tx, accountId, terms);
-    accrueDeposits(tx, currentDate(), [accountId]);
+    guardedWrite(tx, [{ accountId, netEffect: 0, withdrawalDate: null }], () => insertDepositTerms(tx, accountId, terms));
   });
 }
 
-/** Adds a rate from validFrom on (replacing one set for the same day) and recomputes accruals. */
+/**
+ * Adds a rate from validFrom on (replacing one set for the same day) and recomputes accruals.
+ * A lower rate back in time takes back interest already paid, so it is checked like a withdrawal.
+ */
 export async function setDepositRate(db: Db, accountId: number, validFrom: string, annualRateBps: number): Promise<void> {
   db.transaction((tx) => {
-    tx.insert(depositRates)
-      .values({ accountId, validFrom, annualRateBps })
-      .onConflictDoUpdate({ target: [depositRates.accountId, depositRates.validFrom], set: { annualRateBps } })
-      .run();
-    accrueDeposits(tx, currentDate(), [accountId]);
+    guardedWrite(tx, [{ accountId, netEffect: 0, withdrawalDate: null }], () =>
+      tx.insert(depositRates)
+        .values({ accountId, validFrom, annualRateBps })
+        .onConflictDoUpdate({ target: [depositRates.accountId, depositRates.validFrom], set: { annualRateBps } })
+        .run()
+    );
   });
 }
