@@ -3,8 +3,10 @@ import { ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'rea
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
 import { getAccountsWithBalances } from '../../../db/queries';
-import { createDeposit, setDepositTerms, InsufficientFundsError, type DepositTermsInput } from '../../../db/writes';
-import { toBasisPoints, toMinorUnits } from '../../../lib/money';
+import { createDeposit, setDepositTerms } from '../../../db/writes';
+import { toMinorUnits } from '../../../lib/money';
+import { writeErrorKey } from '../../../shared/writeErrorKey';
+import { parseTerms } from '../termsForm';
 import { currentDate } from '../../../shared/store/monthUtils';
 import DateField from '../../../shared/components/DateField';
 import SelectField from '../../../shared/components/SelectField';
@@ -52,28 +54,18 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
     })();
   }, [existingId]);
 
-  const parseTerms = (): DepositTermsInput | string => {
-    let annualRateBps: number;
-    try {
-      annualRateBps = toBasisPoints(rateText);
-    } catch {
-      return t('deposits.rateRequired');
-    }
-    const accrualDay = accrualDayText.trim() ? Number(accrualDayText) : Number(openedAt.slice(8, 10));
-    if (!Number.isInteger(accrualDay) || accrualDay < 1 || accrualDay > 31) return t('deposits.accrualDayInvalid');
-    let minBalance: number | null = null;
-    try {
-      if (minBalanceText.trim()) minBalance = toMinorUnits(minBalanceText);
-    } catch {
-      return t('transactions.amountRequired');
-    }
-    return { openedAt, maturesAt, capitalization, accrualDay, canWithdraw, minBalance, annualRateBps };
-  };
-
   const handleSave = async () => {
     setError(null);
-    const terms = parseTerms();
-    if (typeof terms === 'string') return setError(terms);
+    const terms = parseTerms({
+      rate: rateText,
+      capitalization,
+      openedAt,
+      accrualDay: accrualDayText,
+      maturesAt,
+      canWithdraw,
+      minBalance: minBalanceText,
+    });
+    if (typeof terms === 'string') return setError(t(terms));
 
     let initial: { amount: number; fromAccountId: number } | undefined;
     if (existingId == null) {
@@ -100,7 +92,8 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
       }
       navigation.goBack();
     } catch (e) {
-      setError(e instanceof InsufficientFundsError ? t('common.insufficientFunds') : String(e));
+      console.warn('[deposits] save failed', e);
+      setError(t(writeErrorKey(e) ?? 'common.saveFailed'));
     } finally {
       setSaving(false);
     }

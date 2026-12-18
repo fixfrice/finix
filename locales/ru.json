@@ -18,7 +18,8 @@
     "error": "Ошибка",
     "confirmDeleteTitle": "Удалить?",
     "confirmDeleteMessage": "Это действие нельзя отменить.",
-    "insufficientFunds": "Недостаточно средств на вкладе — баланс станет отрицательным"
+    "insufficientFunds": "Недостаточно средств на вкладе — баланс станет отрицательным",
+    "saveFailed": "Не удалось сохранить. Попробуйте ещё раз"
   },
   "accounts": {
     "title": "Счета",
@@ -134,6 +135,7 @@
     "rate": "Ставка, % годовых",
     "ratePlaceholder": "Например, 15,5",
     "rateRequired": "Введите ставку",
+    "rateInvalid": "Ставка не может быть отрицательной",
     "capitalization": "Капитализация",
     "capitalizationMonthly": "Ежемесячно",
     "capitalizationNone": "Без капитализации",
@@ -143,8 +145,10 @@
     "accrualDayInvalid": "День начисления — число от 1 до 31",
     "maturesAt": "Дата окончания",
     "noMaturity": "Бессрочный",
+    "maturityBeforeOpening": "Дата окончания должна быть позже даты открытия",
     "canWithdraw": "Можно снимать до окончания срока",
     "minBalance": "Неснижаемый остаток",
+    "minBalanceInvalid": "Неснижаемый остаток — сумма от 0",
     "optional": "Необязательно",
     "initialAmount": "Стартовая сумма",
     "initialFrom": "Списать со счёта",

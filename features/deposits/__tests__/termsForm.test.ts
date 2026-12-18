@@ -1,0 +1,47 @@
+import { parseRate, parseTerms, type TermsFields } from '../termsForm';
+
+const fields: TermsFields = {
+  rate: '15,5',
+  capitalization: 'monthly',
+  openedAt: '2026-03-14',
+  accrualDay: '',
+  maturesAt: null,
+  canWithdraw: true,
+  minBalance: '',
+};
+
+describe('parseRate', () => {
+  it('takes zero and positive rates, refuses empty and negative ones', () => {
+    expect(parseRate('15,5')).toBe(1550);
+    expect(parseRate('0')).toBe(0);
+    expect(parseRate('')).toBe('deposits.rateRequired');
+    expect(parseRate('-1')).toBe('deposits.rateInvalid');
+  });
+});
+
+describe('parseTerms', () => {
+  it('defaults the accrual day to the opening day', () => {
+    expect(parseTerms(fields)).toEqual({
+      openedAt: '2026-03-14',
+      maturesAt: null,
+      capitalization: 'monthly',
+      accrualDay: 14,
+      canWithdraw: true,
+      minBalance: null,
+      annualRateBps: 1550,
+    });
+  });
+
+  it('names the invalid field', () => {
+    expect(parseTerms({ ...fields, rate: '-5' })).toBe('deposits.rateInvalid');
+    expect(parseTerms({ ...fields, accrualDay: '32' })).toBe('deposits.accrualDayInvalid');
+    expect(parseTerms({ ...fields, maturesAt: '2026-03-14' })).toBe('deposits.maturityBeforeOpening');
+    expect(parseTerms({ ...fields, maturesAt: '2026-01-01' })).toBe('deposits.maturityBeforeOpening');
+    expect(parseTerms({ ...fields, minBalance: '-100' })).toBe('deposits.minBalanceInvalid');
+    expect(parseTerms({ ...fields, minBalance: 'abc' })).toBe('deposits.minBalanceInvalid');
+  });
+
+  it('takes a maturity after opening and a minimum balance of zero or more', () => {
+    expect(parseTerms({ ...fields, maturesAt: '2026-03-15', minBalance: '0' })).toMatchObject({ maturesAt: '2026-03-15', minBalance: 0 });
+  });
+});

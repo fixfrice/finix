@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
 import { getAccountsWithBalances, getDepositDetails, getTransactionsForMonth } from '../../../db/queries';
 import { setDepositRate } from '../../../db/writes';
-import { formatRate, toBasisPoints } from '../../../lib/money';
+import { formatRate } from '../../../lib/money';
+import { writeErrorKey } from '../../../shared/writeErrorKey';
+import { parseRate } from '../termsForm';
 import { currentDate } from '../../../shared/store/monthUtils';
 import Money from '../../../shared/components/Money';
 import DateField from '../../../shared/components/DateField';
@@ -67,13 +69,14 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
 
   const handleRateChange = async () => {
     setError(null);
-    let bps: number;
+    const bps = parseRate(rateText);
+    if (typeof bps === 'string') return setError(t(bps));
     try {
-      bps = toBasisPoints(rateText);
-    } catch {
-      return setError(t('deposits.rateRequired'));
+      await setDepositRate(getDb(), accountId, rateFrom, bps);
+    } catch (e) {
+      console.warn('[deposits] rate change failed', e);
+      return setError(t(writeErrorKey(e) ?? 'common.saveFailed'));
     }
-    await setDepositRate(getDb(), accountId, rateFrom, bps);
     setRateText('');
     load();
   };
