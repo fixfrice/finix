@@ -118,4 +118,24 @@ describe('deposit queries', () => {
     expect(details!.forecast).toBeGreaterThan(0);
     expect(await getDepositDetails(db, 999, '2025-12-01')).toBeNull();
   });
+
+  it('forecasts December in full on the real balance, paid interest earning only when capitalized', async () => {
+    const { db, card } = await setup();
+    db.update(accounts).set({ openingBalance: 2 * MILLION }).where(eq(accounts.id, card.id)).run();
+    const initial = { amount: MILLION, fromAccountId: card.id };
+    const monthly = await createDeposit(db, { ...terms, name: 'M', initial });
+    const none = await createDeposit(db, { ...terms, capitalization: 'none', name: 'N', initial });
+    const paidBy = (id: number, date: string) =>
+      db
+        .select()
+        .from(transactions)
+        .where(and(eq(transactions.accountId, id), eq(transactions.source, 'interest')))
+        .all()
+        .filter((t) => t.date <= date)
+        .reduce((sum, t) => sum + t.amount, 0);
+    const december = (balance: number) => Math.round((balance * 1500 * 31) / 3_650_000);
+
+    expect((await getDepositDetails(db, none, '2025-12-16'))!.forecast).toBe(JANUARY_15);
+    expect((await getDepositDetails(db, monthly, '2025-12-16'))!.forecast).toBe(december(MILLION + paidBy(monthly, '2025-12-16')));
+  });
 });

@@ -19,10 +19,12 @@ function interestCategoryId(db: Db): number {
     .get().id;
 }
 
-function accrueDeposit(db: Db, terms: typeof depositTerms.$inferSelect, today: string): void {
+type Terms = typeof depositTerms.$inferSelect;
+
+/** The deposit's rows, and its movements without interest; the opening balance counts from openedAt. */
+function movements(db: Db, terms: Terms) {
   const accountId = terms.accountId;
   const account = db.select().from(accounts).where(eq(accounts.id, accountId)).get();
-  const rates = db.select().from(depositRates).where(eq(depositRates.accountId, accountId)).all();
   const rows = db
     .select()
     .from(transactions)
@@ -33,6 +35,20 @@ function accrueDeposit(db: Db, terms: typeof depositTerms.$inferSelect, today: s
     .filter((t) => t.source !== 'interest')
     .map((t) => ({ date: t.date, amount: signedEffectOnAccount(t, accountId) }));
   if (account?.openingBalance) events.push({ date: terms.openedAt, amount: account.openingBalance });
+  return { rows, events };
+}
+
+/** What earns interest on the deposit: its movements, plus paid interest when it is capitalized. */
+export function earningEvents(db: Db, terms: Terms): BalanceEvent[] {
+  const { rows, events } = movements(db, terms);
+  if (terms.capitalization === 'none') return events;
+  return [...events, ...rows.filter((t) => t.source === 'interest').map((t) => ({ date: t.date, amount: t.amount }))];
+}
+
+function accrueDeposit(db: Db, terms: Terms, today: string): void {
+  const accountId = terms.accountId;
+  const rates = db.select().from(depositRates).where(eq(depositRates.accountId, accountId)).all();
+  const { rows, events } = movements(db, terms);
   const existing = new Map(rows.filter((t) => t.source === 'interest').map((t) => [t.period!, t]));
 
   for (const accrual of planAccruals(terms, rates, events, existing, today)) {

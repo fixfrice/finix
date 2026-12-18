@@ -108,19 +108,23 @@ export function planAccruals(
   return plan;
 }
 
-/** Interest from today to the end of the year if the balance stays as it is now. */
-export function forecastToYearEnd(terms: AccrualTerms, rates: Rate[], balance: number, today: string): number {
+/**
+ * Interest the deposit earns this year from the start of the current period on, if the balance
+ * stays as it is today. `events` are what earns: movements, plus paid interest when capitalized;
+ * days already passed in the current period count with the balance they actually had.
+ */
+export function forecastToYearEnd(terms: AccrualTerms, rates: Rate[], events: BalanceEvent[], today: string): number {
   const yearEnd = `${+today.slice(0, 4) + 1}-01-01`;
   const periods = accrualPeriods(terms, yearEnd);
   const lastEnd = periods.at(-1)?.end ?? terms.openedAt;
   const horizon = terms.maturesAt && terms.maturesAt < yearEnd ? terms.maturesAt : yearEnd;
   if (lastEnd < horizon) periods.push({ period: '', start: lastEnd, end: horizon });
 
-  const base: BalanceEvent[] = [{ date: terms.openedAt, amount: balance }];
+  const base = events.filter((e) => e.date <= today);
   let total = 0;
   for (const p of periods) {
     if (p.end <= today) continue;
-    const amount = accrueInterest(base, rates, { start: p.start > today ? p.start : today, end: p.end });
+    const amount = accrueInterest(base, rates, p);
     total += amount;
     if (terms.capitalization === 'monthly') base.push({ date: p.end, amount });
   }

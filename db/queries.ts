@@ -2,6 +2,7 @@ import { eq, and, or, sql, desc } from 'drizzle-orm';
 import type { Db } from './types';
 import { accounts, categories, budgets, transactions, accountBalances, depositTerms, depositRates } from './schema';
 import { forecastToYearEnd, rateOn } from '../features/deposits/interest';
+import { earningEvents } from './interest';
 
 export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
   if (opts?.includeArchived) {
@@ -164,8 +165,6 @@ export async function getDepositDetails(db: Db, accountId: number, today: string
       .from(transactions)
       .where(and(eq(transactions.accountId, accountId), eq(transactions.source, 'interest')))
       .get()?.total ?? 0;
-  // Without capitalization, paid interest sits on the deposit but does not earn.
-  const earning = terms?.capitalization === 'none' ? balance - accruedTotal : balance;
 
   return {
     account,
@@ -174,6 +173,6 @@ export async function getDepositDetails(db: Db, accountId: number, today: string
     balance,
     accruedTotal,
     currentRateBps: rateOn(rates, today),
-    forecast: terms ? forecastToYearEnd(terms, rates, earning, today) : 0,
+    forecast: terms ? forecastToYearEnd(terms, rates, earningEvents(db, terms), today) : 0,
   };
 }

@@ -95,15 +95,29 @@ describe('planAccruals', () => {
 });
 
 describe('forecastToYearEnd', () => {
+  const opened = [{ date: '2026-01-01', amount: MILLION }];
+
   it('compounds the remaining months of the year at the current balance', () => {
-    expect(forecastToYearEnd({ ...terms, openedAt: '2026-01-01' }, rate15, MILLION, '2026-11-01')).toBe(2_522_556);
+    expect(forecastToYearEnd({ ...terms, openedAt: '2026-01-01' }, rate15, opened, '2026-11-01')).toBe(2_522_556);
   });
 
-  it('counts from today, and stops at maturity', () => {
+  it('counts the current period from its start, and stops at maturity', () => {
     const t = { ...terms, openedAt: '2026-01-01', capitalization: 'none' as const };
-    expect(forecastToYearEnd(t, rate15, MILLION, '2026-12-01')).toBe(1_273_973);
-    expect(forecastToYearEnd({ ...t, maturesAt: '2026-12-02' }, rate15, MILLION, '2026-12-01')).toBe(41_096);
-    expect(forecastToYearEnd({ ...t, maturesAt: '2026-06-01' }, rate15, MILLION, '2026-12-01')).toBe(0);
+    expect(forecastToYearEnd(t, rate15, opened, '2026-12-01')).toBe(1_273_973);
+    expect(forecastToYearEnd(t, rate15, opened, '2026-12-16')).toBe(1_273_973); // all 31 days of December
+    expect(forecastToYearEnd({ ...t, maturesAt: '2026-12-02' }, rate15, opened, '2026-12-01')).toBe(41_096);
+    expect(forecastToYearEnd({ ...t, maturesAt: '2026-06-01' }, rate15, opened, '2026-12-01')).toBe(0);
+  });
+
+  it('counts passed days with the balance they had, and ignores movements after today', () => {
+    const t = { ...terms, openedAt: '2026-01-01', capitalization: 'none' as const };
+    const events = [
+      ...opened,
+      { date: '2026-12-10', amount: MILLION },
+      { date: '2026-12-20', amount: MILLION },
+    ];
+    // 1 000 000 ₸ × 31 days + 1 000 000 ₸ × 22 days
+    expect(forecastToYearEnd(t, rate15, events, '2026-12-16')).toBe(2_178_082);
   });
 });
 
