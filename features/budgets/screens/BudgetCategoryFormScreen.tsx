@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { getDb } from '../../../db/client';
 import { upsertBudget } from '../../../db/writes';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import type { BudgetsStackScreenProps } from '../../../navigation/types';
@@ -26,7 +27,7 @@ export default function BudgetCategoryFormScreen({ route, navigation }: BudgetsS
 
     setSaving(true);
     try {
-      await upsertBudget(categoryId, month, amount);
+      await upsertBudget(getDb(), categoryId, month, amount);
       navigation.goBack();
     } catch (e) {
       setError(String(e));

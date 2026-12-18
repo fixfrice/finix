@@ -3,6 +3,12 @@ export function currentMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** Today's local date as 'YYYY-MM-DD'. */
+export function currentDate(): string {
+  const now = new Date();
+  return `${currentMonth()}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 /** Shifts a 'YYYY-MM' string by `delta` months, correctly rolling over year boundaries. */
 export function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split('-').map(Number);

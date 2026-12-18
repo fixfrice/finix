@@ -2,7 +2,10 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { SectionList, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { getAccountsWithBalances } from '../../../db/queries';
+import { getDb } from '../../../db/client';
+import { getAccountsWithBalances, getDepositSummaries, type DepositSummary } from '../../../db/queries';
+import { formatMoney, formatRate } from '../../../lib/money';
+import { currentDate } from '../../../shared/store/monthUtils';
 import Money from '../../../shared/components/Money';
 import AccountRow from '../components/AccountRow';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
@@ -12,11 +15,13 @@ type Account = Awaited<ReturnType<typeof getAccountsWithBalances>>[number];
 export default function AccountsListScreen({ navigation }: AccountsStackScreenProps<'AccountsList'>) {
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [deposits, setDeposits] = useState(new Map<number, DepositSummary>());
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const rows = await getAccountsWithBalances();
+    const [rows, summaries] = await Promise.all([getAccountsWithBalances(getDb()), getDepositSummaries(getDb(), currentDate())]);
     setAccounts(rows);
+    setDeposits(summaries);
     setLoading(false);
   }, []);
 
@@ -31,6 +36,15 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
     { title: t('accounts.groupCash'), data: accounts.filter((a) => a.type === 'cash' || a.type === 'card') },
     { title: t('accounts.groupDeposit'), data: accounts.filter((a) => a.type === 'deposit') },
   ].filter((s) => s.data.length > 0);
+
+  const depositSubtitle = (id: number) => {
+    const summary = deposits.get(id);
+    if (!summary) return t('deposits.noTerms');
+    return t('deposits.card', {
+      rate: summary.rateBps != null ? formatRate(summary.rateBps) : '—',
+      accrued: formatMoney(summary.accruedThisMonth),
+    });
+  };
 
   return (
     <View className="flex-1 bg-white dark:bg-slate-950">
@@ -48,7 +62,12 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
             name={item.name}
             type={item.type}
             balance={item.balance ?? 0}
-            onPress={() => navigation.navigate('AccountForm', { id: item.id })}
+            subtitle={item.type === 'deposit' ? depositSubtitle(item.id) : undefined}
+            onPress={() =>
+              item.type === 'deposit'
+                ? navigation.navigate('DepositDetail', { accountId: item.id })
+                : navigation.navigate('AccountForm', { id: item.id })
+            }
           />
         )}
         renderSectionHeader={({ section }) => (
@@ -56,6 +75,11 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
             {section.title}
           </Text>
         )}
+        ListFooterComponent={
+          <TouchableOpacity onPress={() => navigation.navigate('DepositForm', undefined)} className="mt-2 self-start">
+            <Text className="text-base font-semibold text-blue-600 dark:text-blue-400">+ {t('deposits.add')}</Text>
+          </TouchableOpacity>
+        }
         ListEmptyComponent={
           !loading ? (
             <Text className="mt-8 text-center text-gray-400 dark:text-slate-500">{t('accounts.empty')}</Text>

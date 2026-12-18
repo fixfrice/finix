@@ -2,9 +2,11 @@ import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { ScrollView, SectionList, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { getDb } from '../../../db/client';
 import { getTransactionsForMonth, getAccountsWithBalances, getCategories } from '../../../db/queries';
 import MonthSelector from '../../../shared/components/MonthSelector';
 import TransactionRow from '../components/TransactionRow';
+import { displayAmount } from '../displayAmount';
 import { useSelectedMonthStore } from '../../../shared/store/useSelectedMonthStore';
 import { useTransactionFiltersStore } from '../store/useTransactionFiltersStore';
 import type { TransactionsStackScreenProps } from '../../../navigation/types';
@@ -25,13 +27,13 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
 
   const load = useCallback(async () => {
     const [tx, acc, cat] = await Promise.all([
-      getTransactionsForMonth({ month, accountId, unplannedOnly }),
-      getAccountsWithBalances(),
+      getTransactionsForMonth(getDb(), { month, accountId, unplannedOnly }),
+      getAccountsWithBalances(getDb()),
       // includeArchived: true -- this list resolves category names for historical
       // transactions, which may reference a category that's since been archived. Excluding
       // archived ones here would break those labels, unlike the transaction form's category
       // picker (getCategories() with no args), which correctly hides them from new entries.
-      getCategories({ includeArchived: true }),
+      getCategories(getDb(), { includeArchived: true }),
     ]);
     setRows(tx);
     setAccounts(acc);
@@ -107,15 +109,18 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
       <SectionList
         sections={sections}
         keyExtractor={(item) => `tx-${item.id}`}
-        renderItem={({ item }) => (
-          <TransactionRow
-            label={labelFor(item)}
-            amount={item.amount}
-            type={item.type}
-            isUnplanned={item.isUnplanned}
-            onPress={() => navigation.navigate('TransactionForm', { id: item.id })}
-          />
-        )}
+        renderItem={({ item }) => {
+          const { value, signed } = displayAmount(item, accountId);
+          return (
+            <TransactionRow
+              label={labelFor(item)}
+              amount={value}
+              colorBySign={signed}
+              isUnplanned={item.isUnplanned}
+              onPress={() => navigation.navigate('TransactionForm', { id: item.id })}
+            />
+          );
+        }}
         renderSectionHeader={({ section }) => (
           <Text className="bg-gray-50 px-4 py-2 text-xs font-semibold uppercase text-gray-500 dark:bg-gray-900 dark:text-gray-400">
             {section.title}

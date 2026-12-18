@@ -25,10 +25,10 @@ export function decideImportAction(
   return pickedMigrationCount > bundledMigrationCount ? 'reject-newer' : 'proceed';
 }
 
-export type SafeReplaceOperations = {
+export type SafeReplaceOperations<T = void> = {
   backupCurrentToSafety: () => Promise<void>;
   replaceLiveWithPicked: () => Promise<void>;
-  migrateLive: () => Promise<void>;
+  migrateLive: () => Promise<T>;
   restoreFromSafety: () => Promise<void>;
   deleteSafety: () => Promise<void>;
 };
@@ -38,14 +38,15 @@ export type SafeReplaceOperations = {
  * replace + migrate. If either of those fails, restore from the safety backup and rethrow. The
  * final cleanup delete sits outside the try deliberately: once replace+migrate have succeeded,
  * a failure to delete the now-unneeded safety file must not trigger a rollback of data that is
- * already correctly in place.
+ * already correctly in place. Resolves with what migrateLive returned.
  */
-export async function runSafeReplaceSequence(ops: SafeReplaceOperations): Promise<void> {
+export async function runSafeReplaceSequence<T>(ops: SafeReplaceOperations<T>): Promise<T> {
   await ops.backupCurrentToSafety();
 
+  let migrated: T;
   try {
     await ops.replaceLiveWithPicked();
-    await ops.migrateLive();
+    migrated = await ops.migrateLive();
   } catch (e) {
     await ops.restoreFromSafety();
     await ops.deleteSafety();
@@ -53,4 +54,5 @@ export async function runSafeReplaceSequence(ops: SafeReplaceOperations): Promis
   }
 
   await ops.deleteSafety();
+  return migrated;
 }

@@ -14,18 +14,34 @@ export function formatMoney(
 }
 
 /**
- * Parses a user-entered amount into integer minor units. Accepts Russian-locale input:
- * comma as the decimal separator ("1500,50"), spaces as thousands separators ("1 500,50"),
- * and plain period-decimal or integer strings too. Throws on anything that doesn't parse to
- * a finite number -- callers should catch this at the form-validation layer, not swallow it.
+ * Parses a user-entered amount into integer minor units without float: an optional minus, digits
+ * (thousands may be grouped by spaces: "1 500"), then optionally one separator (comma or period)
+ * and one or two digits. Anything else -- "15abc", "1e3", "1.000,50", "19,995" -- throws instead
+ * of being read as something else; callers catch this at the form-validation layer.
  */
 export function toMinorUnits(input: string): number {
-  const normalized = input.trim().replace(/\s/g, '').replace(',', '.');
-  const majorUnits = Number.parseFloat(normalized);
-  if (!Number.isFinite(majorUnits)) {
-    throw new Error(`Invalid amount: "${input}"`);
-  }
-  return Math.round(majorUnits * 100);
+  const match = /^(-)?(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d{1,2}))?$/.exec(input.trim());
+  if (!match) throw new Error(`Invalid amount: "${input}"`);
+  const [, minus, whole, fraction = ''] = match;
+  const minor = Number(whole.replace(/\D/g, '')) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(minor)) throw new Error(`Invalid amount: "${input}"`);
+  return minus && minor ? -minor : minor;
+}
+
+/** Basis points as a percentage for display: 1550 → "15,5 %". */
+export function formatRate(bps: number): string {
+  return new Intl.NumberFormat('ru-KZ', { style: 'percent', maximumFractionDigits: 2 }).format(bps / 10_000);
+}
+
+/**
+ * Parses a user-entered percentage into integer basis points ("15,5" → 1550) without float:
+ * digits, then optionally one separator (comma or period) and one or two digits. Anything else
+ * -- "15abc", "1e3", "-5", "15,555" -- throws instead of being read as something else.
+ */
+export function toBasisPoints(input: string): number {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(input.trim());
+  if (!match) throw new Error(`Invalid rate: "${input}"`);
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
 
 export function toMajorUnits(minorUnits: number): number {

@@ -16,6 +16,8 @@ import TransactionsListScreen from '../features/transactions/screens/Transaction
 import TransactionFormScreen from '../features/transactions/screens/TransactionFormScreen';
 import AccountsListScreen from '../features/accounts/screens/AccountsListScreen';
 import AccountFormScreen from '../features/accounts/screens/AccountFormScreen';
+import DepositFormScreen from '../features/deposits/screens/DepositFormScreen';
+import DepositDetailScreen from '../features/deposits/screens/DepositDetailScreen';
 import BudgetOverviewScreen from '../features/budgets/screens/BudgetOverviewScreen';
 import BudgetCategoryFormScreen from '../features/budgets/screens/BudgetCategoryFormScreen';
 import SettingsScreen from '../features/settings/screens/SettingsScreen';
@@ -51,6 +53,17 @@ function AccountsStackNavigator() {
         name="AccountForm"
         component={AccountFormScreen}
         options={{ presentation: 'modal', title: t('accounts.addAccount') }}
+      />
+      <AccountsStack.Screen
+        name="DepositForm"
+        component={DepositFormScreen}
+        options={{ presentation: 'modal', title: t('deposits.add') }}
+      />
+      <AccountsStack.Screen name="DepositDetail" component={DepositDetailScreen} />
+      <AccountsStack.Screen
+        name="TransactionForm"
+        component={TransactionFormScreen}
+        options={{ presentation: 'modal', title: t('transactions.add') }}
       />
     </AccountsStack.Navigator>
   );

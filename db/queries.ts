@@ -1,9 +1,10 @@
-import { eq, and, sql, desc } from 'drizzle-orm';
-import { getDb } from './client';
-import { accounts, categories, budgets, transactions, accountBalances } from './schema';
+import { eq, and, or, sql, desc } from 'drizzle-orm';
+import type { Db } from './types';
+import { accounts, categories, budgets, transactions, accountBalances, depositTerms, depositRates } from './schema';
+import { signedEffectOnAccount } from './balanceEffects';
+import { forecastToYearEnd, nextAccrual, rateOn, type BalanceEvent } from '../features/deposits/interest';
 
-export async function getCategories(opts?: { includeArchived?: boolean }) {
-  const db = getDb();
+export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
   if (opts?.includeArchived) {
     return db.select().from(categories).orderBy(categories.type, categories.sortOrder);
   }
@@ -19,8 +20,7 @@ export async function getCategories(opts?: { includeArchived?: boolean }) {
  * transaction history rather than a separately stored preference -- the ledger already encodes
  * it. Used to pre-select the transaction form's category picker for repeat entries.
  */
-export async function getLastUsedCategoryId(accountId: number, type: 'income' | 'expense'): Promise<number | null> {
-  const db = getDb();
+export async function getLastUsedCategoryId(db: Db, accountId: number, type: 'income' | 'expense'): Promise<number | null> {
   const [row] = await db
     .select({ categoryId: transactions.categoryId })
     .from(transactions)
@@ -30,8 +30,7 @@ export async function getLastUsedCategoryId(accountId: number, type: 'income' | 
   return row?.categoryId ?? null;
 }
 
-export async function getAccountsWithBalances() {
-  const db = getDb();
+export async function getAccountsWithBalances(db: Db) {
   return db
     .select({
       id: accounts.id,
@@ -45,8 +44,7 @@ export async function getAccountsWithBalances() {
     .where(eq(accounts.isArchived, false));
 }
 
-export async function getNetWorth(): Promise<number> {
-  const db = getDb();
+export async function getNetWorth(db: Db): Promise<number> {
   const [row] = await db
     .select({ total: sql<number>`COALESCE(SUM(${accountBalances.balance}), 0)` })
     .from(accountBalances)
@@ -64,8 +62,7 @@ export type PlanVsActualRow = {
   unplannedActual: number;
 };
 
-export async function getPlanVsActual(month: string): Promise<PlanVsActualRow[]> {
-  const db = getDb();
+export async function getPlanVsActual(db: Db, month: string): Promise<PlanVsActualRow[]> {
   const rows = await db
     .select({
       categoryId: categories.id,
@@ -92,8 +89,7 @@ export async function getPlanVsActual(month: string): Promise<PlanVsActualRow[]>
     .sort((a, b) => b.delta - a.delta);
 }
 
-export async function getUnplannedTotal(month: string): Promise<number> {
-  const db = getDb();
+export async function getUnplannedTotal(db: Db, month: string): Promise<number> {
   const [row] = await db
     .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
     .from(transactions)
@@ -113,14 +109,13 @@ export type TransactionFilters = {
   unplannedOnly?: boolean;
 };
 
-export async function getTransactionsForMonth(filters: TransactionFilters) {
-  const db = getDb();
+export async function getTransactionsForMonth(db: Db, filters: TransactionFilters) {
   const conditions = [];
   if (filters.month) {
     conditions.push(sql`strftime('%Y-%m', ${transactions.date}) = ${filters.month}`);
   }
   if (filters.accountId != null) {
-    conditions.push(eq(transactions.accountId, filters.accountId));
+    conditions.push(or(eq(transactions.accountId, filters.accountId), eq(transactions.toAccountId, filters.accountId)));
   }
   if (filters.unplannedOnly) {
     conditions.push(eq(transactions.isUnplanned, true));
@@ -131,4 +126,80 @@ export async function getTransactionsForMonth(filters: TransactionFilters) {
     .from(transactions)
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(transactions.date), desc(transactions.id));
+}
+
+type Terms = typeof depositTerms.$inferSelect;
+
+/** The deposit's rows, and its movements without interest; the opening balance counts from openedAt. */
+export function depositMovements(db: Db, terms: Terms) {
+  const accountId = terms.accountId;
+  const account = db.select().from(accounts).where(eq(accounts.id, accountId)).get();
+  const rows = db
+    .select()
+    .from(transactions)
+    .where(or(eq(transactions.accountId, accountId), eq(transactions.toAccountId, accountId)))
+    .all();
+
+  const events: BalanceEvent[] = rows
+    .filter((t) => t.source !== 'interest')
+    .map((t) => ({ date: t.date, amount: signedEffectOnAccount(t, accountId) }));
+  if (account?.openingBalance) events.push({ date: terms.openedAt, amount: account.openingBalance });
+  return { rows, events };
+}
+
+export type DepositSummary = { rateBps: number | null; accruedThisMonth: number };
+
+/** Per deposit with terms: the rate in force today and interest accrued this month. */
+export async function getDepositSummaries(db: Db, today: string): Promise<Map<number, DepositSummary>> {
+  const terms = db.select({ accountId: depositTerms.accountId }).from(depositTerms).all();
+  const rates = db.select().from(depositRates).all();
+  const accrued = db
+    .select({ accountId: transactions.accountId, total: sql<number>`SUM(${transactions.amount})` })
+    .from(transactions)
+    .where(and(eq(transactions.source, 'interest'), sql`strftime('%Y-%m', ${transactions.date}) = ${today.slice(0, 7)}`))
+    .groupBy(transactions.accountId)
+    .all();
+
+  return new Map(
+    terms.map(({ accountId }) => [
+      accountId,
+      {
+        rateBps: rateOn(rates.filter((r) => r.accountId === accountId), today),
+        accruedThisMonth: accrued.find((a) => a.accountId === accountId)?.total ?? 0,
+      },
+    ])
+  );
+}
+
+function projections(db: Db, terms: Terms, rates: (typeof depositRates.$inferSelect)[], today: string) {
+  const { rows, events } = depositMovements(db, terms);
+  const paid = rows.filter((t) => t.source === 'interest').map((t) => ({ date: t.date, amount: t.amount }));
+  return {
+    forecast: forecastToYearEnd(terms, rates, events, paid, today),
+    nextAccrual: nextAccrual(terms, rates, events, paid, today),
+  };
+}
+
+export async function getDepositDetails(db: Db, accountId: number, today: string) {
+  const account = db.select().from(accounts).where(eq(accounts.id, accountId)).get();
+  if (!account) return null;
+  const terms = db.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get() ?? null;
+  const rates = db.select().from(depositRates).where(eq(depositRates.accountId, accountId)).orderBy(desc(depositRates.validFrom)).all();
+  const balance = db.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get()?.balance ?? 0;
+  const accruedTotal =
+    db
+      .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
+      .from(transactions)
+      .where(and(eq(transactions.accountId, accountId), eq(transactions.source, 'interest')))
+      .get()?.total ?? 0;
+
+  return {
+    account,
+    terms,
+    rates,
+    balance,
+    accruedTotal,
+    currentRateBps: rateOn(rates, today),
+    ...(terms ? projections(db, terms, rates, today) : { forecast: 0, nextAccrual: null }),
+  };
 }

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { SectionList, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { getDb } from '../../../db/client';
 import { getCategories } from '../../../db/queries';
 import IconBadge from '../../../shared/components/IconBadge';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR, type IoniconName } from '../../../shared/theme/categoryPresets';
@@ -15,7 +16,7 @@ export default function CategoriesListScreen({ navigation }: SettingsStackScreen
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const rows = await getCategories({ includeArchived: true });
+    const rows = await getCategories(getDb(), { includeArchived: true });
     setCategories(rows);
     setLoading(false);
   }, []);

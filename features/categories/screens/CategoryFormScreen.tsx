@@ -59,9 +59,9 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
     setSaving(true);
     try {
       if (isEdit) {
-        await updateCategory(id!, { name: name.trim(), icon, color });
+        await updateCategory(getDb(), id!, { name: name.trim(), icon, color });
       } else {
-        await createCategory({ name: name.trim(), type, icon, color });
+        await createCategory(getDb(), { name: name.trim(), type, icon, color });
       }
       navigation.goBack();
     } catch (e) {
@@ -75,7 +75,7 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
     if (id == null) return;
     setSaving(true);
     try {
-      await updateCategory(id, { isArchived: !isArchived });
+      await updateCategory(getDb(), id, { isArchived: !isArchived });
       setIsArchived(!isArchived);
     } catch (e) {
       setError(String(e));
@@ -94,7 +94,7 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
         style: 'destructive',
         onPress: async () => {
           try {
-            await deleteCategory(categoryId);
+            await deleteCategory(getDb(), categoryId);
             navigation.goBack();
           } catch (e) {
             if (e instanceof CategoryInUseError) {
@@ -110,7 +110,7 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
                     text: t('categories.archive'),
                     onPress: async () => {
                       try {
-                        await updateCategory(categoryId, { isArchived: true });
+                        await updateCategory(getDb(), categoryId, { isArchived: true });
                         navigation.goBack();
                       } catch (archiveError) {
                         setError(String(archiveError));

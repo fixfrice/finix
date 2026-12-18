@@ -1,4 +1,4 @@
-import { formatMoney, toMinorUnits, toMajorUnits } from '../money';
+import { formatMoney, formatRate, toBasisPoints, toMinorUnits, toMajorUnits } from '../money';
 
 // Intl's ru-KZ currency format uses U+00A0 (non-breaking space) as both the thousands
 // separator and before the currency symbol -- not a regular space. Spelled out explicitly
@@ -44,8 +44,16 @@ describe('toMinorUnits', () => {
     expect(toMinorUnits('-100,00')).toBe(-10000);
   });
 
-  it('rounds instead of truncating to avoid float drift', () => {
-    expect(toMinorUnits('19,995')).toBe(2000);
+  it('keeps every cent without float drift', () => {
+    expect(toMinorUnits('0,29')).toBe(29);
+    expect(toMinorUnits('1,1')).toBe(110);
+    expect(toMinorUnits('90 071 992 547 409,91')).toBe(9_007_199_254_740_991);
+  });
+
+  it('takes only digits, grouped by spaces, with at most one separator and two decimals', () => {
+    for (const input of ['19,995', '1.000,50', '15abc', '1e3', '0x10', '1,', ',5', '1 50', '1  500', '+5', '--1', '1,5,0', '90 071 992 547 409,92']) {
+      expect(() => toMinorUnits(input)).toThrow('Invalid amount');
+    }
   });
 
   it('throws on an unparseable string', () => {
@@ -64,5 +72,28 @@ describe('toMajorUnits', () => {
 
   it('handles zero', () => {
     expect(toMajorUnits(0)).toBe(0);
+  });
+});
+
+describe('toBasisPoints', () => {
+  it('parses a percentage into integer basis points', () => {
+    expect(toBasisPoints('15')).toBe(1500);
+    expect(toBasisPoints('15,5')).toBe(1550);
+    expect(toBasisPoints(' 0.25 ')).toBe(25);
+    expect(toBasisPoints('0,1')).toBe(10);
+    expect(toBasisPoints('100')).toBe(10_000);
+  });
+
+  it('takes digits with at most one separator and two decimals, nothing else', () => {
+    for (const input of ['', 'много', '15abc', '1e3', '-5', '+5', '15,555', '15,5,5', '15.5,5', ',5', '15,', '1 5', 'Infinity']) {
+      expect(() => toBasisPoints(input)).toThrow('Invalid rate');
+    }
+  });
+});
+
+describe('formatRate', () => {
+  it('shows basis points as a percentage', () => {
+    expect(formatRate(1550)).toBe(`15,5${NBSP}%`);
+    expect(formatRate(1500)).toBe(`15${NBSP}%`);
   });
 });

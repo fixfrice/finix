@@ -1,5 +1,5 @@
 import { eq, and, isNull } from 'drizzle-orm';
-import { getDb } from './client';
+import type { Db } from './types';
 import { categories } from './schema';
 import { presetForCategory } from '../shared/theme/categoryPresets';
 
@@ -25,43 +25,43 @@ const DEFAULT_INCOME_CATEGORIES = ['Зарплата', 'Подработка', '
  * the icon/color preset system (so an existing dev install picks them up too, not just fresh
  * installs).
  */
-export async function seedDefaultCategories(): Promise<void> {
-  const db = getDb();
+export async function seedDefaultCategories(db: Db): Promise<void> {
   const existing = await db.select({ id: categories.id }).from(categories).limit(1);
 
   if (existing.length === 0) {
-    await db.transaction(async (tx) => {
+    db.transaction((tx) => {
       for (const [i, name] of DEFAULT_EXPENSE_CATEGORIES.entries()) {
         const preset = presetForCategory(name, 'expense');
-        await tx
+        tx
           .insert(categories)
-          .values({ name, type: 'expense', isSystem: true, sortOrder: i, icon: preset.icon, color: preset.color });
+          .values({ name, type: 'expense', isSystem: true, sortOrder: i, icon: preset.icon, color: preset.color })
+          .run();
       }
       for (const [i, name] of DEFAULT_INCOME_CATEGORIES.entries()) {
         const preset = presetForCategory(name, 'income');
-        await tx
+        tx
           .insert(categories)
-          .values({ name, type: 'income', isSystem: true, sortOrder: i, icon: preset.icon, color: preset.color });
+          .values({ name, type: 'income', isSystem: true, sortOrder: i, icon: preset.icon, color: preset.color })
+          .run();
       }
     });
     return;
   }
 
-  await backfillDefaultCategoryPresets();
+  await backfillDefaultCategoryPresets(db);
 }
 
-async function backfillDefaultCategoryPresets(): Promise<void> {
-  const db = getDb();
+async function backfillDefaultCategoryPresets(db: Db): Promise<void> {
   const rows = await db
     .select()
     .from(categories)
     .where(and(eq(categories.isSystem, true), isNull(categories.icon)));
   if (rows.length === 0) return;
 
-  await db.transaction(async (tx) => {
+  db.transaction((tx) => {
     for (const row of rows) {
       const preset = presetForCategory(row.name, row.type);
-      await tx.update(categories).set({ icon: preset.icon, color: preset.color }).where(eq(categories.id, row.id));
+      tx.update(categories).set({ icon: preset.icon, color: preset.color }).where(eq(categories.id, row.id)).run();
     }
   });
 }
