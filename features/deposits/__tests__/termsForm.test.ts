@@ -49,9 +49,13 @@ describe('parseTerms', () => {
     expect(parseTerms({ ...fields, maturesAt: '2026-01-01' })).toBe('deposits.maturityBeforeOpening');
     expect(parseTerms({ ...fields, minBalance: '-100' })).toBe('deposits.minBalanceInvalid');
     expect(parseTerms({ ...fields, minBalance: 'abc' })).toBe('deposits.minBalanceInvalid');
+    for (const minBalance of ['1.000,50', '500abc', '1e3', '19,995']) {
+      expect(parseTerms({ ...fields, minBalance })).toBe('deposits.minBalanceInvalid');
+    }
   });
 
   it('takes a maturity after opening and a minimum balance of zero or more', () => {
     expect(parseTerms({ ...fields, maturesAt: '2026-03-15', minBalance: '0' })).toMatchObject({ maturesAt: '2026-03-15', minBalance: 0 });
+    expect(parseTerms({ ...fields, minBalance: '1 000,5' })).toMatchObject({ minBalance: 100_050 });
   });
 });
