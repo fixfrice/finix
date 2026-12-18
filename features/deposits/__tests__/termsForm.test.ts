@@ -11,11 +11,20 @@ const fields: TermsFields = {
 };
 
 describe('parseRate', () => {
-  it('takes zero and positive rates, refuses empty and negative ones', () => {
+  it('takes rates from 0 to 100 %', () => {
     expect(parseRate('15,5')).toBe(1550);
     expect(parseRate('0')).toBe(0);
-    expect(parseRate('')).toBe('deposits.rateRequired');
-    expect(parseRate('-1')).toBe('deposits.rateInvalid');
+    expect(parseRate('100')).toBe(10_000);
+    expect(parseRate('100,00')).toBe(10_000);
+  });
+
+  it('names what is wrong with any other input', () => {
+    expect(parseRate(' ')).toBe('deposits.rateRequired');
+    expect(parseRate('-1')).toBe('deposits.rateFormat');
+    expect(parseRate('15abc')).toBe('deposits.rateFormat');
+    expect(parseRate('15,555')).toBe('deposits.rateFormat');
+    expect(parseRate('100,01')).toBe('deposits.rateInvalid');
+    expect(parseRate('155')).toBe('deposits.rateInvalid');
   });
 });
 
@@ -33,7 +42,8 @@ describe('parseTerms', () => {
   });
 
   it('names the invalid field', () => {
-    expect(parseTerms({ ...fields, rate: '-5' })).toBe('deposits.rateInvalid');
+    expect(parseTerms({ ...fields, rate: '-5' })).toBe('deposits.rateFormat');
+    expect(parseTerms({ ...fields, rate: '101' })).toBe('deposits.rateInvalid');
     expect(parseTerms({ ...fields, accrualDay: '32' })).toBe('deposits.accrualDayInvalid');
     expect(parseTerms({ ...fields, maturesAt: '2026-03-14' })).toBe('deposits.maturityBeforeOpening');
     expect(parseTerms({ ...fields, maturesAt: '2026-01-01' })).toBe('deposits.maturityBeforeOpening');

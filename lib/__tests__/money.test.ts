@@ -72,10 +72,14 @@ describe('toBasisPoints', () => {
     expect(toBasisPoints('15')).toBe(1500);
     expect(toBasisPoints('15,5')).toBe(1550);
     expect(toBasisPoints(' 0.25 ')).toBe(25);
+    expect(toBasisPoints('0,1')).toBe(10);
+    expect(toBasisPoints('100')).toBe(10_000);
   });
 
-  it('throws on an unparseable string', () => {
-    expect(() => toBasisPoints('много')).toThrow('Invalid rate');
+  it('takes digits with at most one separator and two decimals, nothing else', () => {
+    for (const input of ['', 'много', '15abc', '1e3', '-5', '+5', '15,555', '15,5,5', '15.5,5', ',5', '15,', '1 5', 'Infinity']) {
+      expect(() => toBasisPoints(input)).toThrow('Invalid rate');
+    }
   });
 });
 

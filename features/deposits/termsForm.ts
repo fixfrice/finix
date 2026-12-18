@@ -11,15 +11,18 @@ export type TermsFields = {
   minBalance: string;
 };
 
-/** The rate in basis points, or the i18n key of what is wrong with the input. */
+const MAX_RATE_BPS = 10_000; // 100 %
+
+/** The rate in basis points, 0–100 %, or the i18n key of what is wrong with the input. */
 export function parseRate(text: string): number | string {
+  if (!text.trim()) return 'deposits.rateRequired';
   let bps: number;
   try {
     bps = toBasisPoints(text);
   } catch {
-    return 'deposits.rateRequired';
+    return 'deposits.rateFormat';
   }
-  return bps < 0 ? 'deposits.rateInvalid' : bps;
+  return bps > MAX_RATE_BPS ? 'deposits.rateInvalid' : bps;
 }
 
 /** Deposit terms from the form, or the i18n key of the first invalid field. */

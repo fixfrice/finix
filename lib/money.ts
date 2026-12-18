@@ -20,7 +20,12 @@ export function formatMoney(
  * a finite number -- callers should catch this at the form-validation layer, not swallow it.
  */
 export function toMinorUnits(input: string): number {
-  return Math.round(parseDecimal(input, 'amount') * 100);
+  const normalized = input.trim().replace(/\s/g, '').replace(',', '.');
+  const majorUnits = Number.parseFloat(normalized);
+  if (!Number.isFinite(majorUnits)) {
+    throw new Error(`Invalid amount: "${input}"`);
+  }
+  return Math.round(majorUnits * 100);
 }
 
 /** Basis points as a percentage for display: 1550 → "15,5 %". */
@@ -28,18 +33,15 @@ export function formatRate(bps: number): string {
   return new Intl.NumberFormat('ru-KZ', { style: 'percent', maximumFractionDigits: 2 }).format(bps / 10_000);
 }
 
-/** Parses a user-entered percentage ("15,5") into integer basis points (1550). */
+/**
+ * Parses a user-entered percentage into integer basis points ("15,5" → 1550) without float:
+ * digits, then optionally one separator (comma or period) and one or two digits. Anything else
+ * -- "15abc", "1e3", "-5", "15,555" -- throws instead of being read as something else.
+ */
 export function toBasisPoints(input: string): number {
-  return Math.round(parseDecimal(input, 'rate') * 100);
-}
-
-function parseDecimal(input: string, what: 'amount' | 'rate'): number {
-  const normalized = input.trim().replace(/\s/g, '').replace(',', '.');
-  const value = Number.parseFloat(normalized);
-  if (!Number.isFinite(value)) {
-    throw new Error(`Invalid ${what}: "${input}"`);
-  }
-  return value;
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(input.trim());
+  if (!match) throw new Error(`Invalid rate: "${input}"`);
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
 
 export function toMajorUnits(minorUnits: number): number {
