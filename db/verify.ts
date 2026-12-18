@@ -18,6 +18,7 @@ import {
 } from './writes';
 import { getPlanVsActual, getNetWorth, getAccountsWithBalances, getTransactionsForMonth } from './queries';
 import { seedDefaultCategories } from './seed';
+import { currentDate } from '../shared/store/monthUtils';
 import { expectedSchemaObjects, migrationStatus } from './schemaObjects';
 import type { Db } from './types';
 
@@ -320,7 +321,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       .returning();
     depositId = depositAcc.id;
 
-    await createTransaction(getDb(), { date: '2026-01-10', amount: 10000, type: 'income', accountId: depositId });
+    await createTransaction(getDb(), { date: '2026-01-10', amount: 10000, type: 'income', accountId: depositId }, currentDate());
     const [afterIncome] = await db.select().from(accountBalances).where(eq(accountBalances.accountId, depositId));
     check('create income on deposit succeeds', afterIncome?.balance === 10000, `balance = ${afterIncome?.balance} (expected 10000)`);
 
@@ -331,7 +332,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
         type: 'expense',
         accountId: depositId!,
         categoryId: productsCategory.id,
-      });
+      }, currentDate());
       return db.select().from(transactions).where(and(eq(transactions.accountId, depositId!), eq(transactions.type, 'expense')));
     })();
     const [afterExpense] = await db.select().from(accountBalances).where(eq(accountBalances.accountId, depositId));
@@ -339,7 +340,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
 
     let overdraftCreateBlocked = false;
     try {
-      await createTransaction(getDb(), { date: '2026-01-16', amount: 999999999, type: 'expense', accountId: depositId });
+      await createTransaction(getDb(), { date: '2026-01-16', amount: 999999999, type: 'expense', accountId: depositId }, currentDate());
     } catch (e) {
       overdraftCreateBlocked = e instanceof InsufficientFundsError;
     }
@@ -358,7 +359,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
         type: 'expense',
         accountId: depositId,
         categoryId: productsCategory.id,
-      });
+      }, currentDate());
     } catch (e) {
       overdraftUpdateBlocked = e instanceof InsufficientFundsError;
     }
@@ -375,7 +376,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       .where(and(eq(transactions.accountId, depositId), eq(transactions.type, 'income')));
     let deleteOldIncomeBlocked = false;
     try {
-      await deleteTransaction(getDb(), incomeTx.id);
+      await deleteTransaction(getDb(), incomeTx.id, currentDate());
     } catch (e) {
       deleteOldIncomeBlocked = e instanceof InsufficientFundsError;
     }
@@ -392,11 +393,11 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       type: 'expense',
       accountId: depositId,
       categoryId: productsCategory.id,
-    });
+    }, currentDate());
     const [afterGoodUpdate] = await db.select().from(accountBalances).where(eq(accountBalances.accountId, depositId));
     check('update that stays within balance succeeds', afterGoodUpdate?.balance === 8000, `balance = ${afterGoodUpdate?.balance} (expected 8000)`);
 
-    await deleteTransaction(getDb(), expenseTx.id);
+    await deleteTransaction(getDb(), expenseTx.id, currentDate());
     const [afterGoodDelete] = await db.select().from(accountBalances).where(eq(accountBalances.accountId, depositId));
     check('deleting an expense (always safe) succeeds', afterGoodDelete?.balance === 10000, `balance = ${afterGoodDelete?.balance} (expected 10000)`);
 
@@ -406,11 +407,11 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       .values({ name: '__dl_test_negcash__', type: 'cash', openingBalance: 0 })
       .returning();
     negCashId = negCashAcc.id;
-    await createTransaction(getDb(), { date: '2026-01-01', amount: 500, type: 'expense', accountId: negCashId, categoryId: productsCategory.id });
+    await createTransaction(getDb(), { date: '2026-01-01', amount: 500, type: 'expense', accountId: negCashId, categoryId: productsCategory.id }, currentDate());
 
     let typeChangeBlocked = false;
     try {
-      await updateAccount(getDb(), negCashId, { type: 'deposit' });
+      await updateAccount(getDb(), negCashId, { type: 'deposit' }, currentDate());
     } catch (e) {
       typeChangeBlocked = e instanceof InsufficientFundsError;
     }
@@ -436,7 +437,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       accountId: queryCashId,
       categoryId: productsCategory.id,
       isUnplanned: true,
-    });
+    }, currentDate());
     await createTransaction(getDb(), {
       date: '2026-02-15',
       amount: 2500,
@@ -444,7 +445,7 @@ export async function verifyDataLayer(): Promise<{ pass: boolean; results: Check
       accountId: queryCashId,
       categoryId: productsCategory.id,
       isUnplanned: false,
-    });
+    }, currentDate());
     const queryTxRows = await db.select().from(transactions).where(eq(transactions.accountId, queryCashId));
     queryTxIds = queryTxRows.map((r) => r.id);
 

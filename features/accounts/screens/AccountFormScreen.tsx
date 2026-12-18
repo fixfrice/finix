@@ -7,6 +7,7 @@ import { accounts } from '../../../db/schema';
 import { createAccount, updateAccount } from '../../../db/writes';
 import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
+import { currentDate } from '../../../shared/store/monthUtils';
 import AccountTypeSegmented, { type AccountType } from '../components/AccountTypeSegmented';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
@@ -58,7 +59,7 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
     setSaving(true);
     try {
       if (isEdit) {
-        await updateAccount(getDb(), id!, { name: name.trim(), type, openingBalance });
+        await updateAccount(getDb(), id!, { name: name.trim(), type, openingBalance }, currentDate());
       } else {
         await createAccount(getDb(), { name: name.trim(), type, openingBalance });
       }

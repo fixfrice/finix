@@ -86,9 +86,9 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
     setSaving(true);
     try {
       if (existingId != null) {
-        await setDepositTerms(getDb(), existingId, terms);
+        await setDepositTerms(getDb(), existingId, terms, currentDate());
       } else {
-        await createDeposit(getDb(), { ...terms, name: name.trim(), initial });
+        await createDeposit(getDb(), { ...terms, name: name.trim(), initial }, currentDate());
       }
       navigation.goBack();
     } catch (e) {

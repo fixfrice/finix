@@ -15,17 +15,13 @@ import {
 import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import { selectDefaultAccount } from '../accountSelection';
+import { currentDate } from '../../../shared/store/monthUtils';
 import TransactionTypeSegmented, { type TransactionType } from '../components/TransactionTypeSegmented';
 import NumericKeypad from '../components/NumericKeypad';
 import CategoryGrid from '../components/CategoryGrid';
 import SelectField from '../../../shared/components/SelectField';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { TransactionFormParams } from '../../../navigation/types';
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 // Avoids new Date("YYYY-MM-DD") being parsed as UTC midnight, which can display as the
 // previous day in negative-UTC-offset timezones.
@@ -45,7 +41,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
 
   const [type, setType] = useState<TransactionType>('expense');
   const [amountText, setAmountText] = useState('');
-  const [date, setDate] = useState(todayIso());
+  const [date, setDate] = useState(currentDate());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [accountId, setAccountId] = useState<number | null>(null);
   const [toAccountId, setToAccountId] = useState<number | null>(null);
@@ -178,9 +174,9 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         note: note.trim() || null,
       };
       if (isEdit) {
-        await updateTransaction(getDb(), id!, input);
+        await updateTransaction(getDb(), id!, input, currentDate());
       } else {
-        await createTransaction(getDb(), input);
+        await createTransaction(getDb(), input, currentDate());
       }
       navigation.goBack();
     } catch (e) {
@@ -198,7 +194,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         style: 'destructive',
         onPress: async () => {
           try {
-            await deleteTransaction(getDb(), id!);
+            await deleteTransaction(getDb(), id!, currentDate());
             navigation.goBack();
           } catch (e) {
             setError(errorText(e));

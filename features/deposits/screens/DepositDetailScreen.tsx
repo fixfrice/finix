@@ -72,7 +72,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
     const bps = parseRate(rateText);
     if (typeof bps === 'string') return setError(t(bps));
     try {
-      await setDepositRate(getDb(), accountId, rateFrom, bps);
+      await setDepositRate(getDb(), accountId, rateFrom, bps, currentDate());
     } catch (e) {
       console.warn('[deposits] rate change failed', e);
       return setError(writeErrorText(e, t) ?? t('common.saveFailed'));

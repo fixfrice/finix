@@ -5,6 +5,8 @@ import { createTransaction, deleteTransaction, updateAccount, updateTransaction,
 import { getAccountsWithBalances, getPlanVsActual, getUnplannedTotal } from '../queries';
 import { seedDefaultCategories } from '../seed';
 
+const TODAY = '2026-03-20';
+
 // No rates, so writes accrue nothing and balances stay round.
 async function setup(terms: Partial<typeof depositTerms.$inferInsert> = {}) {
   const db = await createTestDb();
@@ -13,9 +15,9 @@ async function setup(terms: Partial<typeof depositTerms.$inferInsert> = {}) {
   db.insert(depositTerms)
     .values({ accountId: deposit.id, openedAt: '2026-03-01', capitalization: 'monthly', accrualDay: 1, ...terms })
     .run();
-  await createTransaction(db, { date: '2026-03-01', amount: 10_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+  await createTransaction(db, { date: '2026-03-01', amount: 10_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id }, TODAY);
   const withdraw = (amount: number, date = '2026-03-10') =>
-    createTransaction(db, { date, amount, type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    createTransaction(db, { date, amount, type: 'transfer', accountId: deposit.id, toAccountId: card.id }, TODAY);
   const balanceOf = async (id: number) => (await getAccountsWithBalances(db)).find((a) => a.id === id)?.balance;
   return { db, card, deposit, withdraw, balanceOf };
 }
@@ -31,7 +33,7 @@ describe('deposit terms on write', () => {
     const { db, card, deposit, withdraw, balanceOf } = await setup({ canWithdraw: false });
 
     expect(await reasonOf(withdraw(1))).toBe('no-withdrawal');
-    await createTransaction(db, { date: '2026-03-02', amount: 500, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+    await createTransaction(db, { date: '2026-03-02', amount: 500, type: 'transfer', accountId: card.id, toAccountId: deposit.id }, TODAY);
     expect(await balanceOf(deposit.id)).toBe(10_500);
   });
 
@@ -39,7 +41,7 @@ describe('deposit terms on write', () => {
     const { db, card, deposit } = await setup({ canWithdraw: false });
     const [topUp] = db.select().from(transactions).where(eq(transactions.toAccountId, deposit.id)).all();
     const reversed = { date: '2026-03-01', amount: 100, type: 'transfer' as const, accountId: deposit.id, toAccountId: card.id };
-    expect(await reasonOf(updateTransaction(db, topUp.id, reversed))).toBe('no-withdrawal');
+    expect(await reasonOf(updateTransaction(db, topUp.id, reversed, TODAY))).toBe('no-withdrawal');
   });
 
   // Maturity is judged by today, not by the date the write carries.
@@ -50,19 +52,19 @@ describe('deposit terms on write', () => {
   });
 
   it('refuses a withdrawal dated at a maturity that has not come yet', async () => {
-    const locked = await setup({ canWithdraw: false, maturesAt: '2099-01-01' });
-    expect(await reasonOf(locked.withdraw(10_000, '2099-01-01'))).toBe('no-withdrawal');
+    const locked = await setup({ canWithdraw: false, maturesAt: '2026-04-01' });
+    expect(await reasonOf(locked.withdraw(10_000, '2026-04-01'))).toBe('no-withdrawal');
     expect(await locked.balanceOf(locked.deposit.id)).toBe(10_000);
 
-    const floored = await setup({ minBalance: 5_000, maturesAt: '2099-01-01' });
-    expect(await reasonOf(floored.withdraw(10_000, '2099-01-01'))).toBe('min-balance');
+    const floored = await setup({ minBalance: 5_000, maturesAt: '2026-04-01' });
+    expect(await reasonOf(floored.withdraw(10_000, '2026-04-01'))).toBe('min-balance');
     expect(await floored.balanceOf(floored.deposit.id)).toBe(10_000);
   });
 
   it('lets a matured deposit drop below min_balance when a top-up is deleted', async () => {
     const { db, deposit, balanceOf } = await setup({ minBalance: 4_000, maturesAt: '2026-03-05' });
     const [topUp] = db.select().from(transactions).where(eq(transactions.toAccountId, deposit.id)).all();
-    await deleteTransaction(db, topUp.id);
+    await deleteTransaction(db, topUp.id, TODAY);
     expect(await balanceOf(deposit.id)).toBe(0);
   });
 
@@ -75,9 +77,9 @@ describe('deposit terms on write', () => {
 
   it('applies min_balance to deleting a top-up too', async () => {
     const { db, card, deposit } = await setup({ minBalance: 4_000 });
-    await createTransaction(db, { date: '2026-03-02', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+    await createTransaction(db, { date: '2026-03-02', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id }, TODAY);
     const first = db.select().from(transactions).where(eq(transactions.amount, 10_000)).get()!;
-    expect(await reasonOf(deleteTransaction(db, first.id))).toBe('min-balance');
+    expect(await reasonOf(deleteTransaction(db, first.id, TODAY))).toBe('min-balance');
   });
 });
 
@@ -99,17 +101,17 @@ describe('top-ups and withdrawals are transfers', () => {
 describe('deposit account type', () => {
   it('stays deposit once the account has terms', async () => {
     const { db, deposit } = await setup();
-    expect(await reasonOf(updateAccount(db, deposit.id, { name: 'Renamed', type: 'card' }))).toBe('type-locked');
+    expect(await reasonOf(updateAccount(db, deposit.id, { name: 'Renamed', type: 'card' }, TODAY))).toBe('type-locked');
     expect(db.select().from(accounts).where(eq(accounts.id, deposit.id)).get()).toMatchObject({ name: 'Deposit', type: 'deposit' });
 
-    await updateAccount(db, deposit.id, { name: 'Renamed', type: 'deposit' });
+    await updateAccount(db, deposit.id, { name: 'Renamed', type: 'deposit' }, TODAY);
     expect(db.select().from(accounts).where(eq(accounts.id, deposit.id)).get()?.name).toBe('Renamed');
   });
 
   it('can change while the deposit has no terms', async () => {
     const { db } = await setup();
     const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get();
-    await updateAccount(db, bare.id, { type: 'card' });
+    await updateAccount(db, bare.id, { type: 'card' }, TODAY);
     expect(db.select().from(accounts).where(eq(accounts.id, bare.id)).get()?.type).toBe('card');
   });
 });

@@ -3,7 +3,6 @@ import type { Db } from './types';
 import { accounts, transactions, budgets, categories, accountBalances, depositTerms, depositRates } from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
-import { currentDate } from '../shared/store/monthUtils';
 import { accrueDeposits } from './interest';
 
 /** `interestLost`: interest already paid that the write's recomputation took back, in tiyn. */
@@ -72,8 +71,7 @@ const interestPaid = (tx: DbTx, accountId: number) =>
  * the account: then can_withdraw applies. Once the deposit has matured -- today, whatever date the
  * write carries, so a withdrawal dated at maturity cannot empty it early -- neither applies.
  */
-function guardedWrite(tx: DbTx, touches: Touch[], write: () => void): void {
-  const today = currentDate();
+function guardedWrite(tx: DbTx, today: string, touches: Touch[], write: () => void): void {
   const deposits = touches.flatMap(({ accountId, netEffect, withdraws }) => {
     const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
     if (account?.type !== 'deposit') return [];
@@ -127,11 +125,11 @@ function assertDistinctTransferAccounts(input: NewTransactionInput): void {
   }
 }
 
-export async function createTransaction(db: Db, input: NewTransactionInput): Promise<void> {
-  db.transaction((tx) => insertTransaction(tx, input));
+export async function createTransaction(db: Db, input: NewTransactionInput, today: string): Promise<void> {
+  db.transaction((tx) => insertTransaction(tx, input, today));
 }
 
-function insertTransaction(tx: DbTx, input: NewTransactionInput): void {
+function insertTransaction(tx: DbTx, input: NewTransactionInput, today: string): void {
   assertDistinctTransferAccounts(input);
   const effect: TransactionEffectInput = {
     type: input.type,
@@ -142,7 +140,7 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput): void {
 
   const touches = touchedAccountIds(effect).map((accountId) => touch(accountId, effect, null));
 
-  guardedWrite(tx, touches, () =>
+  guardedWrite(tx, today, touches, () =>
     tx.insert(transactions).values({
       date: input.date,
       amount: input.amount,
@@ -161,7 +159,7 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput): void {
  * A changed amount marks the row edited, so recomputation never overwrites the bank's figure;
  * a note alone leaves it to the recomputation.
  */
-export async function updateTransaction(db: Db, id: number, edit: NewTransactionInput): Promise<void> {
+export async function updateTransaction(db: Db, id: number, edit: NewTransactionInput, today: string): Promise<void> {
   assertDistinctTransferAccounts(edit);
   db.transaction((tx) => {
     const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
@@ -192,7 +190,7 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
 
     const touches = affectedAccountIds.map((accountId) => touch(accountId, newEffect, oldEffect));
 
-    guardedWrite(tx, touches, () =>
+    guardedWrite(tx, today, touches, () =>
       tx
         .update(transactions)
         .set({
@@ -217,7 +215,7 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
  * recomputed) negative or below min_balance -- not if some historical point in time would have
  * gone negative had this transaction never existed. Same end-state-only rule as create/edit.
  */
-export async function deleteTransaction(db: Db, id: number): Promise<void> {
+export async function deleteTransaction(db: Db, id: number, today: string): Promise<void> {
   db.transaction((tx) => {
     const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
     if (!old) return;
@@ -236,7 +234,7 @@ export async function deleteTransaction(db: Db, id: number): Promise<void> {
       withdraws: false,
     }));
 
-    guardedWrite(tx, touches, () => tx.delete(transactions).where(eq(transactions.id, id)).run());
+    guardedWrite(tx, today, touches, () => tx.delete(transactions).where(eq(transactions.id, id)).run());
   });
 }
 
@@ -264,7 +262,7 @@ export type UpdateAccountInput = Partial<NewAccountInput> & { isArchived?: boole
  * The opening balance is part of a deposit's interest base, so the write goes through the same
  * recompute-then-check as transactions.
  */
-export async function updateAccount(db: Db, id: number, input: UpdateAccountInput): Promise<void> {
+export async function updateAccount(db: Db, id: number, input: UpdateAccountInput, today: string): Promise<void> {
   db.transaction((tx) => {
     if (input.type && input.type !== 'deposit') {
       const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, id)).get();
@@ -277,7 +275,7 @@ export async function updateAccount(db: Db, id: number, input: UpdateAccountInpu
         throw new InsufficientFundsError(id, balance);
       }
     }
-    guardedWrite(tx, [{ accountId: id, netEffect: 0, withdraws: false }], () =>
+    guardedWrite(tx, today, [{ accountId: id, netEffect: 0, withdraws: false }], () =>
       tx.update(accounts).set(input).where(eq(accounts.id, id)).run()
     );
   });
@@ -389,7 +387,7 @@ function insertDepositTerms(tx: DbTx, accountId: number, { annualRateBps, ...ter
 export type NewDepositInput = DepositTermsInput & { name: string; initial?: { amount: number; fromAccountId: number } };
 
 /** Account, terms, first rate and the opening transfer in one transaction: all or nothing. */
-export async function createDeposit(db: Db, { name, initial, ...terms }: NewDepositInput): Promise<number> {
+export async function createDeposit(db: Db, { name, initial, ...terms }: NewDepositInput, today: string): Promise<number> {
   return db.transaction((tx) => {
     const { id } = tx.insert(accounts).values({ name, type: 'deposit' }).returning({ id: accounts.id }).get();
     insertDepositTerms(tx, id, terms);
@@ -400,18 +398,18 @@ export async function createDeposit(db: Db, { name, initial, ...terms }: NewDepo
         type: 'transfer',
         accountId: initial.fromAccountId,
         toAccountId: id,
-      });
+      }, today);
     }
     return id;
   });
 }
 
 /** Terms for a deposit account that has none yet; what it already holds earns from openedAt. */
-export async function setDepositTerms(db: Db, accountId: number, terms: DepositTermsInput): Promise<void> {
+export async function setDepositTerms(db: Db, accountId: number, terms: DepositTermsInput, today: string): Promise<void> {
   db.transaction((tx) => {
     const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
     if (account?.type !== 'deposit') throw new Error(`Account ${accountId} is not a deposit`);
-    guardedWrite(tx, [{ accountId, netEffect: 0, withdraws: false }], () => insertDepositTerms(tx, accountId, terms));
+    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () => insertDepositTerms(tx, accountId, terms));
   });
 }
 
@@ -419,9 +417,9 @@ export async function setDepositTerms(db: Db, accountId: number, terms: DepositT
  * Adds a rate from validFrom on (replacing one set for the same day) and recomputes accruals.
  * A lower rate back in time takes back interest already paid, so it is checked like a withdrawal.
  */
-export async function setDepositRate(db: Db, accountId: number, validFrom: string, annualRateBps: number): Promise<void> {
+export async function setDepositRate(db: Db, accountId: number, validFrom: string, annualRateBps: number, today: string): Promise<void> {
   db.transaction((tx) => {
-    guardedWrite(tx, [{ accountId, netEffect: 0, withdraws: false }], () =>
+    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () =>
       tx.insert(depositRates)
         .values({ accountId, validFrom, annualRateBps })
         .onConflictDoUpdate({ target: [depositRates.accountId, depositRates.validFrom], set: { annualRateBps } })

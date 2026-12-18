@@ -11,6 +11,8 @@ import {
 import { seedDefaultCategories } from '../seed';
 import type { Db } from '../types';
 
+const TODAY = '2026-03-20';
+
 async function setup() {
   const db = await createTestDb();
   const [card] = db.insert(accounts).values({ name: 'Card', type: 'card' }).returning().all();
@@ -24,41 +26,41 @@ const rowsOn = (db: Db, accountId: number) =>
 describe('writes run atomically', () => {
   it('writes a transfer that the deposit can absorb', async () => {
     const { db, card, deposit } = await setup();
-    await createTransaction(db, { date: '2026-03-01', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+    await createTransaction(db, { date: '2026-03-01', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id }, TODAY);
     expect(rowsOn(db, card.id)).toHaveLength(1);
   });
 
   it('rejects a deposit overdraft and writes nothing', async () => {
     const { db, deposit } = await setup();
     await expect(
-      createTransaction(db, { date: '2026-03-01', amount: 1, type: 'expense', accountId: deposit.id })
+      createTransaction(db, { date: '2026-03-01', amount: 1, type: 'expense', accountId: deposit.id }, TODAY)
     ).rejects.toBeInstanceOf(InsufficientFundsError);
     expect(rowsOn(db, deposit.id)).toHaveLength(0);
   });
 
   it('keeps the old row when an update would overdraw', async () => {
     const { db, card, deposit } = await setup();
-    await createTransaction(db, { date: '2026-03-01', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+    await createTransaction(db, { date: '2026-03-01', amount: 1_000, type: 'transfer', accountId: card.id, toAccountId: deposit.id }, TODAY);
     const [tx] = rowsOn(db, card.id);
     // Reversing the transfer takes 1 000 out of a deposit that holds 1 000 → projected -1 000.
     await expect(
-      updateTransaction(db, tx.id, { date: '2026-03-01', amount: 1_000, type: 'transfer', accountId: deposit.id, toAccountId: card.id })
+      updateTransaction(db, tx.id, { date: '2026-03-01', amount: 1_000, type: 'transfer', accountId: deposit.id, toAccountId: card.id }, TODAY)
     ).rejects.toBeInstanceOf(InsufficientFundsError);
     expect(db.select().from(transactions).where(eq(transactions.id, tx.id)).get()).toMatchObject({ accountId: card.id });
 
-    await deleteTransaction(db, tx.id);
+    await deleteTransaction(db, tx.id, TODAY);
     expect(rowsOn(db, card.id)).toHaveLength(0);
   });
 
   it('rejects a transfer to the same account on create and update', async () => {
     const { db, card, deposit } = await setup();
     const sameAccount = { date: '2026-03-01', amount: 100, type: 'transfer' as const, accountId: card.id, toAccountId: card.id };
-    await expect(createTransaction(db, sameAccount)).rejects.toBeInstanceOf(SameAccountTransferError);
+    await expect(createTransaction(db, sameAccount, TODAY)).rejects.toBeInstanceOf(SameAccountTransferError);
     expect(rowsOn(db, card.id)).toHaveLength(0);
 
-    await createTransaction(db, { ...sameAccount, toAccountId: deposit.id });
+    await createTransaction(db, { ...sameAccount, toAccountId: deposit.id }, TODAY);
     const [tx] = rowsOn(db, card.id);
-    await expect(updateTransaction(db, tx.id, sameAccount)).rejects.toBeInstanceOf(SameAccountTransferError);
+    await expect(updateTransaction(db, tx.id, sameAccount, TODAY)).rejects.toBeInstanceOf(SameAccountTransferError);
     expect(db.select().from(transactions).where(eq(transactions.id, tx.id)).get()).toMatchObject({ toAccountId: deposit.id });
   });
 

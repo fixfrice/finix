@@ -13,9 +13,9 @@ import {
   setDepositRate,
 } from '../writes';
 import { getAccountsWithBalances } from '../queries';
-import { currentDate } from '../../shared/store/monthUtils';
 import type { Db } from '../types';
 
+const TODAY = '2025-06-15';
 const MILLION = 100_000_000;
 // 1 000 000 ₸ at 15% from 1 January 2025, accrued on the 1st, capitalized monthly.
 const JANUARY = 1_273_973; // 31 days
@@ -29,7 +29,7 @@ async function setup() {
     .values({ accountId: deposit.id, openedAt: '2025-01-01', capitalization: 'monthly', accrualDay: 1 })
     .run();
   db.insert(depositRates).values({ accountId: deposit.id, validFrom: '2025-01-01', annualRateBps: 1500 }).run();
-  // Inserted directly: createTransaction would accrue up to the real today.
+  // Inserted directly: createTransaction would accrue up to TODAY.
   db.insert(transactions)
     .values({ date: '2025-01-01', amount: MILLION, type: 'transfer', accountId: card.id, toAccountId: deposit.id })
     .run();
@@ -82,7 +82,7 @@ describe('accrueDeposits', () => {
     accrueDeposits(db, '2025-03-01');
     const [january] = accrualsOf(db, deposit.id);
 
-    await updateTransaction(db, january.id, { date: '2030-01-01', amount: 99_900, type: 'expense', accountId: 999 });
+    await updateTransaction(db, january.id, { date: '2030-01-01', amount: 99_900, type: 'expense', accountId: 999 }, TODAY);
     accrueDeposits(db, '2025-03-01');
 
     const [edited, february] = accrualsOf(db, deposit.id);
@@ -107,7 +107,7 @@ describe('accrueDeposits', () => {
     accrueDeposits(db, '2025-03-01');
     const [january] = accrualsOf(db, deposit.id);
 
-    await updateTransaction(db, january.id, { ...january, note: 'Kaspi' });
+    await updateTransaction(db, january.id, { ...january, note: 'Kaspi' }, TODAY);
     expect(accrualsOf(db, deposit.id)[0]).toMatchObject({ note: 'Kaspi', edited: false });
 
     db.update(depositRates).set({ annualRateBps: 3000 }).run();
@@ -119,7 +119,7 @@ describe('accrueDeposits', () => {
     const { db, card, deposit } = await setup();
     accrueDeposits(db, '2025-03-01');
 
-    await createTransaction(db, { date: '2025-01-15', amount: MILLION, type: 'transfer', accountId: card.id, toAccountId: deposit.id });
+    await createTransaction(db, { date: '2025-01-15', amount: MILLION, type: 'transfer', accountId: card.id, toAccountId: deposit.id }, TODAY);
 
     expect(accrualsOf(db, deposit.id)[0].amount).toBe(1_972_603); // + 1 000 000 ₸ for 17 days
   });
@@ -128,7 +128,7 @@ describe('accrueDeposits', () => {
     const { db, deposit } = await setup();
     accrueDeposits(db, '2025-02-01');
     const [accrual] = accrualsOf(db, deposit.id);
-    await expect(deleteTransaction(db, accrual.id)).rejects.toBeInstanceOf(InterestDeleteError);
+    await expect(deleteTransaction(db, accrual.id, TODAY)).rejects.toBeInstanceOf(InterestDeleteError);
   });
 
   it('skips deposits without terms and periods that earn nothing', async () => {
@@ -152,11 +152,11 @@ describe('accrueDeposits', () => {
   });
 });
 
-// Writes accrue up to the real today, so these assert refusals and unchanged state, not amounts.
+// Writes accrue up to TODAY, so these assert refusals and unchanged state, not amounts.
 describe('balance after recomputation', () => {
   async function accrued() {
     const ctx = await setup();
-    accrueDeposits(ctx.db, currentDate());
+    accrueDeposits(ctx.db, TODAY);
     const balanceOf = async (id: number) => (await getAccountsWithBalances(ctx.db)).find((a) => a.id === id)!.balance!;
     const snapshot = () => ctx.db.select().from(transactions).orderBy(transactions.id).all();
     return { ...ctx, balanceOf, snapshot };
@@ -167,7 +167,7 @@ describe('balance after recomputation', () => {
     const before = snapshot();
     const all = await balanceOf(deposit.id);
 
-    const backdated = createTransaction(db, { date: '2025-01-02', amount: all, type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    const backdated = createTransaction(db, { date: '2025-01-02', amount: all, type: 'transfer', accountId: deposit.id, toAccountId: card.id }, TODAY);
 
     await expect(backdated).rejects.toBeInstanceOf(InsufficientFundsError);
     // The whole shortfall is interest taken back: the withdrawal alone would have left exactly 0.
@@ -179,18 +179,18 @@ describe('balance after recomputation', () => {
 
   it('reports no interest lost for a plain overdraft', async () => {
     const { db, card, deposit, balanceOf } = await accrued();
-    const today = { date: currentDate(), amount: (await balanceOf(deposit.id)) + 1, type: 'transfer' as const, accountId: deposit.id, toAccountId: card.id };
-    await expect(createTransaction(db, today)).rejects.toMatchObject({ projectedBalance: -1, interestLost: 0 });
+    const today = { date: TODAY, amount: (await balanceOf(deposit.id)) + 1, type: 'transfer' as const, accountId: deposit.id, toAccountId: card.id };
+    await expect(createTransaction(db, today, TODAY)).rejects.toMatchObject({ projectedBalance: -1, interestLost: 0 });
   });
 
   it('does not count a hand edit of an accrual as interest lost', async () => {
     const { db, card, deposit, balanceOf } = await accrued();
     db.update(depositTerms).set({ capitalization: 'none' }).run();
-    accrueDeposits(db, currentDate());
-    await createTransaction(db, { date: currentDate(), amount: await balanceOf(deposit.id), type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    accrueDeposits(db, TODAY);
+    await createTransaction(db, { date: TODAY, amount: await balanceOf(deposit.id), type: 'transfer', accountId: deposit.id, toAccountId: card.id }, TODAY);
     const [january] = accrualsOf(db, deposit.id);
 
-    const edit = updateTransaction(db, january.id, { ...january, amount: january.amount - 100 });
+    const edit = updateTransaction(db, january.id, { ...january, amount: january.amount - 100 }, TODAY);
 
     await expect(edit).rejects.toMatchObject({ projectedBalance: -100, interestLost: 0 });
     await expect(edit).rejects.toBeInstanceOf(InsufficientFundsError);
@@ -202,7 +202,7 @@ describe('balance after recomputation', () => {
     const before = snapshot();
     const toMinimum = (await balanceOf(deposit.id)) - 50_000_000;
 
-    const backdated = createTransaction(db, { date: '2025-01-02', amount: toMinimum, type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    const backdated = createTransaction(db, { date: '2025-01-02', amount: toMinimum, type: 'transfer', accountId: deposit.id, toAccountId: card.id }, TODAY);
 
     await expect(backdated).rejects.toMatchObject({ reason: 'min-balance', interestLost: expect.any(Number) });
     expect(((await backdated.catch((e) => e)) as DepositTermsError).interestLost).toBeGreaterThan(0);
@@ -213,13 +213,13 @@ describe('balance after recomputation', () => {
   it('refuses moving a withdrawal of everything back in time', async () => {
     const { db, card, deposit, balanceOf, snapshot } = await accrued();
     const all = await balanceOf(deposit.id);
-    const withdrawal = { date: currentDate(), amount: all, type: 'transfer' as const, accountId: deposit.id, toAccountId: card.id };
-    await createTransaction(db, withdrawal);
+    const withdrawal = { date: TODAY, amount: all, type: 'transfer' as const, accountId: deposit.id, toAccountId: card.id };
+    await createTransaction(db, withdrawal, TODAY);
     expect(await balanceOf(deposit.id)).toBe(0);
     const before = snapshot();
     const id = before.at(-1)!.id;
 
-    await expect(updateTransaction(db, id, { ...withdrawal, date: '2025-01-02' })).rejects.toBeInstanceOf(InsufficientFundsError);
+    await expect(updateTransaction(db, id, { ...withdrawal, date: '2025-01-02' }, TODAY)).rejects.toBeInstanceOf(InsufficientFundsError);
     expect(snapshot()).toEqual(before);
   });
 
@@ -230,41 +230,41 @@ describe('balance after recomputation', () => {
       .values({ date: '2025-01-01', amount: MILLION, type: 'transfer', accountId: card.id, toAccountId: deposit.id })
       .returning()
       .get();
-    accrueDeposits(db, currentDate());
+    accrueDeposits(db, TODAY);
     // Leave exactly the second million: deleting it passes the old check (0), the lost interest does not.
-    await createTransaction(db, { date: currentDate(), amount: (await balanceOf(deposit.id)) - MILLION, type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    await createTransaction(db, { date: TODAY, amount: (await balanceOf(deposit.id)) - MILLION, type: 'transfer', accountId: deposit.id, toAccountId: card.id }, TODAY);
     const before = snapshot();
 
-    await expect(deleteTransaction(db, second.id)).rejects.toBeInstanceOf(InsufficientFundsError);
+    await expect(deleteTransaction(db, second.id, TODAY)).rejects.toBeInstanceOf(InsufficientFundsError);
     expect(snapshot()).toEqual(before);
   });
 
   it('refuses a backdated rate cut that the paid interest no longer covers', async () => {
     const { db, card, deposit, balanceOf, snapshot } = await accrued();
-    await createTransaction(db, { date: currentDate(), amount: await balanceOf(deposit.id), type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    await createTransaction(db, { date: TODAY, amount: await balanceOf(deposit.id), type: 'transfer', accountId: deposit.id, toAccountId: card.id }, TODAY);
     const before = snapshot();
 
-    await expect(setDepositRate(db, deposit.id, '2025-01-01', 0)).rejects.toBeInstanceOf(InsufficientFundsError);
+    await expect(setDepositRate(db, deposit.id, '2025-01-01', 0, TODAY)).rejects.toBeInstanceOf(InsufficientFundsError);
     expect(snapshot()).toEqual(before);
     expect(db.select().from(depositRates).all().map((r) => r.annualRateBps)).toEqual([1500]);
   });
 
   it('recomputes interest when the opening balance changes', async () => {
     const { db, deposit } = await accrued();
-    await updateAccount(db, deposit.id, { openingBalance: MILLION });
+    await updateAccount(db, deposit.id, { openingBalance: MILLION }, TODAY);
     expect(accrualsOf(db, deposit.id)[0].amount).toBe(2_547_945); // January on 2 000 000 ₸
   });
 
   it('refuses lowering the opening balance below min_balance', async () => {
     const { db, card, deposit, balanceOf } = await accrued();
     db.update(accounts).set({ openingBalance: MILLION }).where(eq(accounts.id, deposit.id)).run();
-    accrueDeposits(db, currentDate());
+    accrueDeposits(db, TODAY);
     db.update(depositTerms).set({ minBalance: MILLION }).run();
     // Withdraw down to exactly the opening million plus interest on it.
-    await createTransaction(db, { date: currentDate(), amount: MILLION, type: 'transfer', accountId: deposit.id, toAccountId: card.id });
+    await createTransaction(db, { date: TODAY, amount: MILLION, type: 'transfer', accountId: deposit.id, toAccountId: card.id }, TODAY);
     const balance = await balanceOf(deposit.id);
 
-    await expect(updateAccount(db, deposit.id, { openingBalance: 0 })).rejects.toMatchObject({ reason: 'min-balance' });
+    await expect(updateAccount(db, deposit.id, { openingBalance: 0 }, TODAY)).rejects.toMatchObject({ reason: 'min-balance' });
     expect(await balanceOf(deposit.id)).toBe(balance);
   });
 });
