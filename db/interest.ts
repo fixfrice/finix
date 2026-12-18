@@ -28,7 +28,15 @@ function accrueDeposit(db: Db, terms: Terms, today: string): void {
   const { rows, events } = depositMovements(db, terms);
   const existing = new Map(rows.filter((t) => t.source === 'interest').map((t) => [t.period!, t]));
 
-  for (const accrual of planAccruals(terms, rates, events, existing, today)) {
+  const plan = planAccruals(terms, rates, events, existing, today);
+  const planned = new Set(plan.map((a) => a.period));
+  // An accrual for a period the schedule no longer has (maturity moved, the clock went back) is
+  // stale; one the user corrected stays, it is the bank's figure.
+  for (const row of existing.values()) {
+    if (!row.edited && !planned.has(row.period!)) db.delete(transactions).where(eq(transactions.id, row.id)).run();
+  }
+
+  for (const accrual of plan) {
     const row = existing.get(accrual.period);
     if (row && accrual.amount === 0) {
       db.delete(transactions).where(eq(transactions.id, row.id)).run();

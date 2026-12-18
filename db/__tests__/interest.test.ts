@@ -114,6 +114,22 @@ describe('accrueDeposits', () => {
     ]);
   });
 
+  it('removes accruals the schedule no longer has, unless edited by hand', async () => {
+    const { db, deposit } = await setup();
+    accrueDeposits(db, '2025-05-01');
+    const may = accrualsOf(db, deposit.id).find((r) => r.period === '2025-05')!;
+    await updateTransaction(db, may.id, { ...may, amount: 1_000 }, '2025-05-01');
+    db.update(depositTerms).set({ maturesAt: '2025-02-15' }).run();
+
+    accrueDeposits(db, '2025-05-01');
+
+    expect(accrualsOf(db, deposit.id).map((r) => [r.period, r.date, r.edited])).toEqual([
+      ['2025-02', '2025-02-01', false],
+      ['2025-03', '2025-02-15', false],
+      ['2025-05', '2025-05-01', true],
+    ]);
+  });
+
   it('keeps recomputing an accrual whose note alone was changed', async () => {
     const { db, deposit } = await setup();
     accrueDeposits(db, '2025-03-01');
