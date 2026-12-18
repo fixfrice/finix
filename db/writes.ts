@@ -140,8 +140,9 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput): void {
 }
 
 /**
- * An interest accrual keeps its date, account and category: only the amount and note change,
- * and the row is marked edited so recomputation never overwrites the bank's figure.
+ * An interest accrual keeps its date, account and category: only the amount and note change.
+ * A changed amount marks the row edited, so recomputation never overwrites the bank's figure;
+ * a note alone leaves it to the recomputation.
  */
 export async function updateTransaction(db: Db, id: number, edit: NewTransactionInput): Promise<void> {
   assertDistinctTransferAccounts(edit);
@@ -186,7 +187,7 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
           toAccountId: input.toAccountId ?? null,
           isUnplanned: input.isUnplanned ?? false,
           note: input.note ?? null,
-          edited: old.edited || isAccrual,
+          edited: old.edited || (isAccrual && input.amount !== old.amount),
         })
         .where(eq(transactions.id, id))
         .run()

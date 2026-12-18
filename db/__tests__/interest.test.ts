@@ -89,6 +89,19 @@ describe('accrueDeposits', () => {
     expect(february.amount).toBe(1_151_834); // 28 days on 1 000 000 ₸ + 999 ₸
   });
 
+  it('keeps recomputing an accrual whose note alone was changed', async () => {
+    const { db, deposit } = await setup();
+    accrueDeposits(db, '2025-03-01');
+    const [january] = accrualsOf(db, deposit.id);
+
+    await updateTransaction(db, january.id, { ...january, note: 'Kaspi' });
+    expect(accrualsOf(db, deposit.id)[0]).toMatchObject({ note: 'Kaspi', edited: false });
+
+    db.update(depositRates).set({ annualRateBps: 3000 }).run();
+    accrueDeposits(db, '2025-03-01');
+    expect(accrualsOf(db, deposit.id)[0].amount).toBe(2 * JANUARY - 1); // 2 547 945, rounded once
+  });
+
   it('recomputes past accruals after a backdated top-up', async () => {
     const { db, card, deposit } = await setup();
     accrueDeposits(db, '2025-03-01');
