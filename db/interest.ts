@@ -59,13 +59,18 @@ function accrueDeposit(db: Db, terms: typeof depositTerms.$inferSelect, today: s
 
 /**
  * Writes the interest of every closed period up to today for the given deposits (all when
- * omitted), recomputing accruals that were not edited by hand. Idempotent: a repeated run
+ * omitted; only accounts of type deposit that have terms), recomputing accruals that were not edited by hand. Idempotent: a repeated run
  * finds the same amounts and changes nothing. Runs in its own (nested, if called inside one)
  * transaction.
  */
 export function accrueDeposits(db: Db, today: string, accountIds?: number[]): void {
   db.transaction((tx) => {
-    const where = accountIds ? inArray(depositTerms.accountId, accountIds) : undefined;
-    for (const terms of tx.select().from(depositTerms).where(where).all()) accrueDeposit(tx, terms, today);
+    const deposits = tx
+      .select({ terms: depositTerms })
+      .from(depositTerms)
+      .innerJoin(accounts, eq(accounts.id, depositTerms.accountId))
+      .where(and(eq(accounts.type, 'deposit'), accountIds ? inArray(depositTerms.accountId, accountIds) : undefined))
+      .all();
+    for (const { terms } of deposits) accrueDeposit(tx, terms, today);
   });
 }

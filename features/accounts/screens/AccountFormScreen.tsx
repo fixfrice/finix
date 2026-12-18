@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../../../db/client';
 import { accounts } from '../../../db/schema';
-import { createAccount, updateAccount, InsufficientFundsError } from '../../../db/writes';
+import { createAccount, updateAccount } from '../../../db/writes';
+import { writeErrorKey } from '../../../shared/writeErrorKey';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import AccountTypeSegmented, { type AccountType } from '../components/AccountTypeSegmented';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
@@ -63,7 +64,8 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
       }
       navigation.goBack();
     } catch (e) {
-      setError(e instanceof InsufficientFundsError ? t('common.insufficientFunds') : String(e));
+      const key = writeErrorKey(e);
+      setError(key ? t(key) : String(e));
     } finally {
       setSaving(false);
     }

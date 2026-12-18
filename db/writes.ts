@@ -28,7 +28,7 @@ export class SameAccountTransferError extends Error {
 export class DepositTermsError extends Error {
   constructor(
     public accountId: number,
-    public reason: 'no-withdrawal' | 'min-balance'
+    public reason: 'no-withdrawal' | 'min-balance' | 'type-locked'
   ) {
     super(`Deposit ${accountId} terms forbid this write (${reason})`);
     this.name = 'DepositTermsError';
@@ -242,11 +242,16 @@ export type UpdateAccountInput = Partial<NewAccountInput> & { isArchived?: boole
  * Converting an account's type to 'deposit' is itself an integrity-sensitive write: if the
  * account is already negative (allowed while it was cash/card), flipping it to 'deposit' would
  * silently create an already-invalid deposit. Checked here, not just at transaction time.
+ * A deposit with terms stays a deposit: its rates and accruals mean nothing on a card.
  * The opening balance is part of a deposit's interest base, so the write goes through the same
  * recompute-then-check as transactions.
  */
 export async function updateAccount(db: Db, id: number, input: UpdateAccountInput): Promise<void> {
   db.transaction((tx) => {
+    if (input.type && input.type !== 'deposit') {
+      const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, id)).get();
+      if (terms) throw new DepositTermsError(id, 'type-locked');
+    }
     if (input.type === 'deposit') {
       const row = tx.select().from(accountBalances).where(eq(accountBalances.accountId, id)).get();
       const balance = row?.balance ?? 0;

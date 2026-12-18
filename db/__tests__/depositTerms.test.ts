@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { createTestDb } from './helpers/testDb';
 import { accounts, depositTerms, transactions } from '../schema';
-import { createTransaction, deleteTransaction, updateTransaction, DepositTermsError } from '../writes';
+import { createTransaction, deleteTransaction, updateAccount, updateTransaction, DepositTermsError } from '../writes';
 import { getAccountsWithBalances, getPlanVsActual, getUnplannedTotal } from '../queries';
 import { seedDefaultCategories } from '../seed';
 
@@ -76,5 +76,23 @@ describe('top-ups and withdrawals are transfers', () => {
     expect(plan.length).toBeGreaterThan(0);
     expect(plan.every((row) => row.actual === 0 && row.unplannedActual === 0)).toBe(true);
     expect(await getUnplannedTotal(db, '2026-03')).toBe(0);
+  });
+});
+
+describe('deposit account type', () => {
+  it('stays deposit once the account has terms', async () => {
+    const { db, deposit } = await setup();
+    expect(await reasonOf(updateAccount(db, deposit.id, { name: 'Renamed', type: 'card' }))).toBe('type-locked');
+    expect(db.select().from(accounts).where(eq(accounts.id, deposit.id)).get()).toMatchObject({ name: 'Deposit', type: 'deposit' });
+
+    await updateAccount(db, deposit.id, { name: 'Renamed', type: 'deposit' });
+    expect(db.select().from(accounts).where(eq(accounts.id, deposit.id)).get()?.name).toBe('Renamed');
+  });
+
+  it('can change while the deposit has no terms', async () => {
+    const { db } = await setup();
+    const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get();
+    await updateAccount(db, bare.id, { type: 'card' });
+    expect(db.select().from(accounts).where(eq(accounts.id, bare.id)).get()?.type).toBe('card');
   });
 });

@@ -11,9 +11,8 @@ import {
   updateTransaction,
   deleteTransaction,
   createCategory,
-  InsufficientFundsError,
-  DepositTermsError,
 } from '../../../db/writes';
+import { writeErrorKey } from '../../../shared/writeErrorKey';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import { selectDefaultAccount } from '../accountSelection';
 import TransactionTypeSegmented, { type TransactionType } from '../components/TransactionTypeSegmented';
@@ -33,12 +32,6 @@ function todayIso(): string {
 function parseIsoDate(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d);
-}
-
-function writeErrorKey(e: unknown): string | null {
-  if (e instanceof InsufficientFundsError) return 'common.insufficientFunds';
-  if (e instanceof DepositTermsError) return e.reason === 'no-withdrawal' ? 'deposits.noWithdrawal' : 'deposits.belowMinBalance';
-  return null;
 }
 
 // Registered in the Transactions and the Accounts stacks; it only reads params and goes back.

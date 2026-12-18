@@ -115,6 +115,15 @@ describe('accrueDeposits', () => {
     expect(accrualsOf(db, deposit.id)).toEqual([]);
     expect(accrualsOf(db, bare.id)).toEqual([]);
   });
+
+  it('skips terms left on an account that is no longer a deposit', async () => {
+    const { db, deposit } = await setup();
+    db.update(accounts).set({ type: 'card' }).where(eq(accounts.id, deposit.id)).run();
+
+    accrueDeposits(db, '2025-03-01');
+
+    expect(accrualsOf(db, deposit.id)).toEqual([]);
+  });
 });
 
 // Writes accrue up to the real today, so these assert refusals and unchanged state, not amounts.
