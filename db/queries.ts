@@ -1,8 +1,8 @@
 import { eq, and, or, sql, desc } from 'drizzle-orm';
 import type { Db } from './types';
 import { accounts, categories, budgets, transactions, accountBalances, depositTerms, depositRates } from './schema';
-import { forecastToYearEnd, rateOn } from '../features/deposits/interest';
-import { earningEvents } from './interest';
+import { signedEffectOnAccount } from './balanceEffects';
+import { forecastToYearEnd, rateOn, type BalanceEvent } from '../features/deposits/interest';
 
 export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
   if (opts?.includeArchived) {
@@ -126,6 +126,32 @@ export async function getTransactionsForMonth(db: Db, filters: TransactionFilter
     .from(transactions)
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(transactions.date), desc(transactions.id));
+}
+
+type Terms = typeof depositTerms.$inferSelect;
+
+/** The deposit's rows, and its movements without interest; the opening balance counts from openedAt. */
+export function depositMovements(db: Db, terms: Terms) {
+  const accountId = terms.accountId;
+  const account = db.select().from(accounts).where(eq(accounts.id, accountId)).get();
+  const rows = db
+    .select()
+    .from(transactions)
+    .where(or(eq(transactions.accountId, accountId), eq(transactions.toAccountId, accountId)))
+    .all();
+
+  const events: BalanceEvent[] = rows
+    .filter((t) => t.source !== 'interest')
+    .map((t) => ({ date: t.date, amount: signedEffectOnAccount(t, accountId) }));
+  if (account?.openingBalance) events.push({ date: terms.openedAt, amount: account.openingBalance });
+  return { rows, events };
+}
+
+/** What earns interest on the deposit: its movements, plus paid interest when it is capitalized. */
+function earningEvents(db: Db, terms: Terms): BalanceEvent[] {
+  const { rows, events } = depositMovements(db, terms);
+  if (terms.capitalization === 'none') return events;
+  return [...events, ...rows.filter((t) => t.source === 'interest').map((t) => ({ date: t.date, amount: t.amount }))];
 }
 
 export type DepositSummary = { hasTerms: boolean; rateBps: number | null; accruedThisMonth: number };
