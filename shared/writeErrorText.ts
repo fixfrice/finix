@@ -7,6 +7,7 @@ const DEPOSIT_TERMS_KEYS: Record<DepositTermsError['reason'], string> = {
   'min-balance': 'deposits.belowMinBalance',
   'min-balance-above-balance': 'deposits.minBalanceAboveBalance',
   'type-locked': 'deposits.typeLocked',
+  'rate-before-opening': 'deposits.rateBeforeOpening',
 };
 
 /**

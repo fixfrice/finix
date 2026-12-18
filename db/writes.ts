@@ -30,7 +30,7 @@ export class SameAccountTransferError extends Error {
 export class DepositTermsError extends Error {
   constructor(
     public accountId: number,
-    public reason: 'no-withdrawal' | 'min-balance' | 'min-balance-above-balance' | 'type-locked',
+    public reason: 'no-withdrawal' | 'min-balance' | 'min-balance-above-balance' | 'type-locked' | 'rate-before-opening',
     public interestLost = 0
   ) {
     super(`Deposit ${accountId} terms forbid this write (${reason})`);
@@ -440,10 +440,19 @@ export async function setDepositTerms(db: Db, accountId: number, terms: DepositT
 
 /**
  * Adds a rate from validFrom on (replacing one set for the same day) and recomputes accruals.
+ * Only a deposit with terms has rates, and none before it opened.
  * A lower rate back in time takes back interest already paid, so it is checked like a withdrawal.
  */
 export async function setDepositRate(db: Db, accountId: number, validFrom: string, annualRateBps: number, today: string): Promise<void> {
   db.transaction((tx) => {
+    const found = tx
+      .select({ openedAt: depositTerms.openedAt })
+      .from(depositTerms)
+      .innerJoin(accounts, eq(accounts.id, depositTerms.accountId))
+      .where(and(eq(depositTerms.accountId, accountId), eq(accounts.type, 'deposit')))
+      .get();
+    if (!found) throw new Error(`Account ${accountId} is not a deposit with terms`);
+    if (validFrom < found.openedAt) throw new DepositTermsError(accountId, 'rate-before-opening');
     guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () =>
       tx.insert(depositRates)
         .values({ accountId, validFrom, annualRateBps })

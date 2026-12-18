@@ -184,6 +184,23 @@ describe('setDepositRate', () => {
     expect(db.select().from(depositRates).where(eq(depositRates.accountId, id)).all()).toHaveLength(2);
     expect(firstAccrual(db, id)?.amount).toBe(1_041_096); // 14 days at 15% + 17 days at 10%
   });
+
+  it('sets a rate only on a deposit with terms, from its opening day on', async () => {
+    const { db, card } = await setup();
+    const id = await createDeposit(db, { ...terms, name: 'D' }, TODAY);
+    const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get();
+    const ratesOf = (accountId: number) => db.select().from(depositRates).where(eq(depositRates.accountId, accountId)).all();
+
+    await expect(setDepositRate(db, card.id, '2025-06-01', 1000, TODAY)).rejects.toThrow(/not a deposit with terms/);
+    await expect(setDepositRate(db, bare.id, '2025-06-01', 1000, TODAY)).rejects.toThrow(/not a deposit with terms/);
+    await expect(setDepositRate(db, id, '2024-12-31', 1000, TODAY)).rejects.toMatchObject({ reason: 'rate-before-opening' });
+    expect(ratesOf(card.id)).toHaveLength(0);
+    expect(ratesOf(bare.id)).toHaveLength(0);
+    expect(ratesOf(id)).toHaveLength(1);
+
+    await setDepositRate(db, id, terms.openedAt, 1000, TODAY);
+    expect(ratesOf(id)).toMatchObject([{ validFrom: terms.openedAt, annualRateBps: 1000 }]);
+  });
 });
 
 describe('deposit queries', () => {

@@ -16,6 +16,7 @@ describe('writeErrorText', () => {
     expect(writeErrorText(new InsufficientFundsError(1, -1), t)).toBe('common.insufficientFunds');
     expect(writeErrorText(new DepositTermsError(1, 'min-balance'), t)).toBe('deposits.belowMinBalance');
     expect(writeErrorText(new DepositTermsError(1, 'no-withdrawal', 150), t)).toBe('deposits.noWithdrawal');
+    expect(writeErrorText(new DepositTermsError(1, 'rate-before-opening'), t)).toBe('deposits.rateBeforeOpening');
     expect(writeErrorText(new Error('boom'), t)).toBeNull();
   });
 });
