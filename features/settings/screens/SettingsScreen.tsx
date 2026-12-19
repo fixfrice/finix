@@ -95,10 +95,11 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
           onPress={async () => {
             setStatus(t('settings.importStarting'));
             const result = await importBackup();
+            // The restore paused the catch-up; run it on whichever data is now live.
+            catchUpInterest();
             if (result.success) {
               setStatus(t('settings.importOk'));
               setViolations(result.violations);
-              catchUpInterest();
             } else {
               const detail = `${result.reason}${result.error ? ` — ${result.error}` : ''}`;
               setStatus(t('settings.importFailed', { detail }));
@@ -165,6 +166,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
               onPress={async () => {
                 setStatus('Round-trip test: starting…');
                 const result = await verifyBackupRoundTrip();
+                catchUpInterest();
                 setStatus(result.pass ? 'Round-trip test: PASS' : 'Round-trip test: FAIL');
 
                 const fmt = (s: typeof result.inserted) =>
