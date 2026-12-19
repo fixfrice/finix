@@ -95,10 +95,11 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
           onPress={async () => {
             setStatus(t('settings.importStarting'));
             const result = await importBackup();
+            // The restore paused the catch-up; run it on whichever data is now live.
+            catchUpInterest();
             if (result.success) {
               setStatus(t('settings.importOk'));
               setViolations(result.violations);
-              catchUpInterest();
             } else {
               const detail = `${result.reason}${result.error ? ` — ${result.error}` : ''}`;
               setStatus(t('settings.importFailed', { detail }));
@@ -165,6 +166,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
               onPress={async () => {
                 setStatus('Round-trip test: starting…');
                 const result = await verifyBackupRoundTrip();
+                catchUpInterest();
                 setStatus(result.pass ? 'Round-trip test: PASS' : 'Round-trip test: FAIL');
 
                 const fmt = (s: typeof result.inserted) =>
@@ -173,7 +175,11 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
                 const detail = [
                   `Inserted before export:\n${fmt(result.inserted)}`,
                   `Found after import:\n${fmt(result.foundAfterImport)}`,
-                  result.mismatches.length ? `Mismatches:\n${result.mismatches.join('\n')}` : 'All fields match exactly.',
+                  result.mismatches.length
+                    ? `Mismatches:\n${result.mismatches.join('\n')}`
+                    : result.pass
+                      ? 'All fields match exactly.'
+                      : null,
                   result.error ? `Error:\n${result.error}` : null,
                 ]
                   .filter(Boolean)

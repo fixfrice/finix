@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from './types';
+import { firstRow } from './firstRow';
 
 /**
  * Connection-level settings, applied right after open by both the app and the jest test db.
@@ -34,8 +35,8 @@ export async function migrateWithForeignKeys(
   db.run(sql`PRAGMA foreign_keys = OFF`);
   try {
     await runMigrate();
-    const migrations = db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM __drizzle_migrations`)?.n ?? 0;
-    const checked = db.get<{ user_version: number }>(sql`PRAGMA user_version`)?.user_version;
+    const migrations = firstRow<{ n: number }>(db, sql`SELECT COUNT(*) AS n FROM __drizzle_migrations`)?.n ?? 0;
+    const checked = firstRow<{ user_version: number }>(db, sql`PRAGMA user_version`)?.user_version;
     if (!force && checked === migrations) return [];
 
     const violations = db.all<ForeignKeyViolation>(sql`PRAGMA foreign_key_check`);

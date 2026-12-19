@@ -12,6 +12,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Paths } from 'expo-file-system';
 import { getDb, getSqlite, IMPORT_SAFETY_DB_NAME } from '../../db/client';
 import { migrateWithForeignKeys, type ForeignKeyViolation } from '../../db/pragmas';
+import { whileRestoring } from '../../db/restoreGate';
 import migrationsBundle from '../../drizzle/migrations';
 import { stripFileScheme, dirname, basename, decideImportAction, runSafeReplaceSequence } from './backupLogic';
 
@@ -117,9 +118,10 @@ function confirmDestructiveImport(fileName: string): Promise<boolean> {
  * up by recoverFromInterruptedImport() in db/client.ts on the next launch.
  * Exported so a test can drive the real restore step directly, without the document picker.
  * Returns the restored data's broken foreign key references (see migrateWithForeignKeys).
+ * Runs with background database work paused (see whileRestoring); the caller restarts it.
  */
 export async function restoreFromBackupFile(pickedPath: string): Promise<ForeignKeyViolation[]> {
-  return runSafeReplaceSequence({
+  return whileRestoring(() => runSafeReplaceSequence({
     backupCurrentToSafety: async () => {
       const safetyDb = openDatabaseSync(IMPORT_SAFETY_DB_NAME, { useNewConnection: true }, defaultDatabaseDirectory);
       backupDatabaseSync({ sourceDatabase: getSqlite(), destDatabase: safetyDb });
@@ -149,7 +151,7 @@ export async function restoreFromBackupFile(pickedPath: string): Promise<Foreign
     deleteSafety: async () => {
       deleteDatabaseSync(IMPORT_SAFETY_DB_NAME, defaultDatabaseDirectory);
     },
-  });
+  }));
 }
 
 export type ImportBackupResult =

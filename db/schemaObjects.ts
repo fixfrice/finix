@@ -2,6 +2,7 @@ import { is, sql } from 'drizzle-orm';
 import { SQLiteTable, SQLiteView, getTableConfig, getViewConfig } from 'drizzle-orm/sqlite-core';
 import * as schema from './schema';
 import type { Db } from './types';
+import { firstRow } from './firstRow';
 
 /** Every table and view declared in db/schema.ts — the list migrations must have created. */
 export function expectedSchemaObjects(): string[] {
@@ -19,7 +20,7 @@ export function missingSchemaObjects(db: Db): string[] {
 
 /** Schema objects migrations failed to create, and how many migrations are recorded as applied. */
 export function migrationStatus(db: Db): { missing: string[]; applied: number } {
-  const hasJournal = db.get(sql`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'`);
-  const applied = hasJournal ? (db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM __drizzle_migrations`)?.n ?? 0) : 0;
+  const hasJournal = firstRow(db, sql`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'`);
+  const applied = hasJournal ? (firstRow<{ n: number }>(db, sql`SELECT COUNT(*) AS n FROM __drizzle_migrations`)?.n ?? 0) : 0;
   return { missing: missingSchemaObjects(db), applied };
 }
