@@ -175,7 +175,11 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
                 const detail = [
                   `Inserted before export:\n${fmt(result.inserted)}`,
                   `Found after import:\n${fmt(result.foundAfterImport)}`,
-                  result.mismatches.length ? `Mismatches:\n${result.mismatches.join('\n')}` : 'All fields match exactly.',
+                  result.mismatches.length
+                    ? `Mismatches:\n${result.mismatches.join('\n')}`
+                    : result.pass
+                      ? 'All fields match exactly.'
+                      : null,
                   result.error ? `Error:\n${result.error}` : null,
                 ]
                   .filter(Boolean)
