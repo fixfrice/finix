@@ -50,8 +50,8 @@ export default function App() {
 
   if (startupError) {
     return (
-      <View className="flex-1 items-center justify-center bg-white p-6 dark:bg-slate-950">
-        <Text className="text-center text-red-600 dark:text-red-400">
+      <View className="flex-1 items-center justify-center bg-white p-6">
+        <Text className="text-center text-red-600">
           {t('common.error')}: {startupError}
         </Text>
       </View>
@@ -60,8 +60,8 @@ export default function App() {
 
   if (!ready) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-slate-950">
-        <Text className="text-gray-400 dark:text-slate-400">{t('common.loading')}</Text>
+      <View className="flex-1 items-center justify-center bg-white">
+        <Text className="text-gray-400">{t('common.loading')}</Text>
       </View>
     );
   }

@@ -130,32 +130,32 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-slate-950">
-        <Text className="text-gray-400 dark:text-slate-400">{t('common.loading')}</Text>
+      <View className="flex-1 items-center justify-center bg-white">
+        <Text className="text-gray-400">{t('common.loading')}</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView className="flex-1 bg-white dark:bg-slate-950" contentContainerClassName="gap-4 p-4">
+    <ScrollView className="flex-1 bg-white" contentContainerClassName="gap-4 p-4">
       <View>
         <View className="mb-1 flex-row items-center gap-2">
-          <Text className="text-sm text-gray-500 dark:text-slate-400">{t('categories.name')}</Text>
+          <Text className="text-sm text-gray-500">{t('categories.name')}</Text>
           {isEdit && isSystem ? (
-            <Text className="text-xs text-gray-400 dark:text-slate-500">· {t('categories.defaultBadge')}</Text>
+            <Text className="text-xs text-gray-400">· {t('categories.defaultBadge')}</Text>
           ) : null}
         </View>
         <TextInput
           value={name}
           onChangeText={setName}
           placeholder={t('categories.namePlaceholder')}
-          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900 dark:border-slate-700 dark:text-white"
+          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
         />
       </View>
 
       <View>
-        <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('categories.type')}</Text>
-        <View className="flex-row rounded-lg bg-gray-100 p-1 dark:bg-slate-800">
+        <Text className="mb-1 text-sm text-gray-500">{t('categories.type')}</Text>
+        <View className="flex-row rounded-lg bg-gray-100 p-1">
           {(['expense', 'income'] as const).map((opt) => {
             const active = type === opt;
             return (
@@ -163,13 +163,13 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
                 key={opt}
                 onPress={() => !isEdit && setType(opt)}
                 disabled={isEdit}
-                className={`flex-1 items-center rounded-md py-2 ${active ? 'bg-white dark:bg-slate-700' : ''}`}
+                className={`flex-1 items-center rounded-md py-2 ${active ? 'bg-white' : ''}`}
               >
                 <Text
                   className={
                     active
-                      ? 'text-sm font-semibold text-gray-900 dark:text-white'
-                      : 'text-sm text-gray-500 dark:text-slate-400'
+                      ? 'text-sm font-semibold text-gray-900'
+                      : 'text-sm text-gray-500'
                   }
                 >
                   {opt === 'expense' ? t('transactions.typeExpense') : t('transactions.typeIncome')}
@@ -181,16 +181,16 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
       </View>
 
       <View>
-        <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('categories.icon')}</Text>
+        <Text className="mb-1 text-sm text-gray-500">{t('categories.icon')}</Text>
         <IconPicker value={icon} color={color} onChange={setIcon} />
       </View>
 
       <View>
-        <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('categories.color')}</Text>
+        <Text className="mb-1 text-sm text-gray-500">{t('categories.color')}</Text>
         <ColorPicker value={color} onChange={setColor} />
       </View>
 
-      {error ? <Text className="text-red-600 dark:text-red-400">{error}</Text> : null}
+      {error ? <Text className="text-red-600">{error}</Text> : null}
 
       <TouchableOpacity
         onPress={handleSave}
@@ -205,17 +205,17 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
           <TouchableOpacity
             onPress={handleToggleArchive}
             disabled={saving}
-            className="items-center rounded-lg border border-gray-300 py-3 dark:border-slate-700"
+            className="items-center rounded-lg border border-gray-300 py-3"
           >
-            <Text className="text-base font-semibold text-gray-700 dark:text-slate-200">
+            <Text className="text-base font-semibold text-gray-700">
               {isArchived ? t('categories.unarchive') : t('categories.archive')}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={handleDelete}
-            className="items-center rounded-lg border border-red-300 py-3 dark:border-red-800"
+            className="items-center rounded-lg border border-red-300 py-3"
           >
-            <Text className="text-base font-semibold text-red-600 dark:text-red-400">{t('common.delete')}</Text>
+            <Text className="text-base font-semibold text-red-600">{t('common.delete')}</Text>
           </TouchableOpacity>
         </>
       ) : null}

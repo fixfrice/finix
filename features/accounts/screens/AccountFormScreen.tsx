@@ -73,41 +73,41 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-black">
+      <View className="flex-1 items-center justify-center bg-white">
         <Text className="text-gray-400">{t('common.loading')}</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView className="flex-1 bg-white dark:bg-black" contentContainerClassName="gap-4 p-4">
+    <ScrollView className="flex-1 bg-white" contentContainerClassName="gap-4 p-4">
       <View>
-        <Text className="mb-1 text-sm text-gray-500 dark:text-gray-400">{t('accounts.name')}</Text>
+        <Text className="mb-1 text-sm text-gray-500">{t('accounts.name')}</Text>
         <TextInput
           value={name}
           onChangeText={setName}
           placeholder={t('accounts.namePlaceholder')}
-          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900 dark:border-gray-700 dark:text-gray-100"
+          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
         />
       </View>
 
       <View>
-        <Text className="mb-1 text-sm text-gray-500 dark:text-gray-400">{t('accounts.type')}</Text>
+        <Text className="mb-1 text-sm text-gray-500">{t('accounts.type')}</Text>
         <AccountTypeSegmented value={type} onChange={setType} />
       </View>
 
       <View>
-        <Text className="mb-1 text-sm text-gray-500 dark:text-gray-400">{t('accounts.openingBalance')}</Text>
+        <Text className="mb-1 text-sm text-gray-500">{t('accounts.openingBalance')}</Text>
         <TextInput
           value={openingBalanceText}
           onChangeText={setOpeningBalanceText}
           keyboardType="decimal-pad"
           placeholder="0,00"
-          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900 dark:border-gray-700 dark:text-gray-100"
+          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
         />
       </View>
 
-      {error ? <Text className="text-red-600 dark:text-red-400">{error}</Text> : null}
+      {error ? <Text className="text-red-600">{error}</Text> : null}
 
       <TouchableOpacity
         onPress={handleSave}

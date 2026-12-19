@@ -38,11 +38,11 @@ function Chip({ label, icon, active, onPress }: { label: string; icon?: IoniconN
     <TouchableOpacity
       onPress={onPress}
       className={`h-9 flex-row items-center gap-1.5 rounded-full border px-4 ${
-        active ? 'border-blue-600 bg-blue-600' : 'border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-800'
+        active ? 'border-blue-600 bg-blue-600' : 'border-gray-200 bg-white'
       }`}
     >
       {icon ? <Ionicons name={icon} size={15} color={active ? '#fff' : '#374151'} /> : null}
-      <Text className={`text-sm ${active ? 'font-semibold text-white' : 'text-gray-700 dark:text-gray-300'}`}>{label}</Text>
+      <Text className={`text-sm ${active ? 'font-semibold text-white' : 'text-gray-700'}`}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -52,11 +52,11 @@ function RoundButton({ icon, onPress, label, dot }: { icon: IoniconName; onPress
     <TouchableOpacity
       onPress={onPress}
       accessibilityLabel={label}
-      className="h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-slate-800"
+      className="h-11 w-11 items-center justify-center rounded-full bg-white"
       style={cardShadow}
     >
       <Ionicons name={icon} size={20} color="#111827" />
-      {dot ? <View className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500 dark:border-slate-800" /> : null}
+      {dot ? <View className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500" /> : null}
     </TouchableOpacity>
   );
 }
@@ -154,8 +154,8 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
     <View style={{ paddingTop: insets.top + 12 }}>
       <View className="flex-row items-start justify-between px-5">
         <View className="flex-1 pr-3">
-          <Text className="text-3xl font-bold text-slate-900 dark:text-white">{t('transactions.title')}</Text>
-          <Text className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('transactions.subtitle')}</Text>
+          <Text className="text-3xl font-bold text-slate-900">{t('transactions.title')}</Text>
+          <Text className="mt-1 text-sm text-slate-500">{t('transactions.subtitle')}</Text>
         </View>
         <View className="flex-row gap-2">
           {hasIssues ? (
@@ -224,32 +224,32 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   // With a filter on, an empty list may still hide transactions of the month: say so and offer the way back.
   const noMatches = (
     <View className="items-center px-8 pt-10">
-      <View className="h-20 w-20 items-center justify-center rounded-full bg-blue-100/70 dark:bg-blue-950">
+      <View className="h-20 w-20 items-center justify-center rounded-full bg-blue-100/70">
         <Ionicons name="search-outline" size={36} color="#2563eb" />
       </View>
-      <Text className="mt-5 text-center text-xl font-bold text-slate-900 dark:text-white">{t('transactions.noMatches')}</Text>
+      <Text className="mt-5 text-center text-xl font-bold text-slate-900">{t('transactions.noMatches')}</Text>
       <TouchableOpacity
         onPress={reset}
         className="mt-5 h-12 flex-row items-center gap-2 rounded-full border border-blue-600 px-6"
       >
         <Ionicons name="close-circle-outline" size={20} color="#2563eb" />
-        <Text className="text-base font-semibold text-blue-600 dark:text-blue-400">{t('transactions.resetFilter')}</Text>
+        <Text className="text-base font-semibold text-blue-600">{t('transactions.resetFilter')}</Text>
       </TouchableOpacity>
     </View>
   );
 
   const emptyMonth = (
     <View className="items-center px-8 pt-6">
-      <View className="h-36 w-36 items-center justify-center rounded-full bg-blue-100/70 dark:bg-blue-950">
-        <View className="h-24 w-24 items-center justify-center rounded-3xl bg-white dark:bg-slate-800" style={cardShadow}>
+      <View className="h-36 w-36 items-center justify-center rounded-full bg-blue-100/70">
+        <View className="h-24 w-24 items-center justify-center rounded-3xl bg-white" style={cardShadow}>
           <Ionicons name="receipt-outline" size={52} color="#2563eb" />
         </View>
-        <View className="absolute bottom-5 right-5 h-11 w-11 items-center justify-center rounded-full border-4 border-white bg-blue-600 dark:border-slate-900">
+        <View className="absolute bottom-5 right-5 h-11 w-11 items-center justify-center rounded-full border-4 border-white bg-blue-600">
           <Ionicons name="time-outline" size={20} color="#fff" />
         </View>
       </View>
-      <Text className="mt-6 text-center text-xl font-bold text-slate-900 dark:text-white">{t('transactions.empty')}</Text>
-      <Text className="mt-2 text-center text-sm text-slate-500 dark:text-slate-400">{t('transactions.emptyHint')}</Text>
+      <Text className="mt-6 text-center text-xl font-bold text-slate-900">{t('transactions.empty')}</Text>
+      <Text className="mt-2 text-center text-sm text-slate-500">{t('transactions.emptyHint')}</Text>
       <TouchableOpacity
         onPress={() => navigation.navigate('TransactionForm', undefined)}
         className="mt-6 h-14 flex-row items-center gap-2 rounded-full bg-blue-600 px-8"
@@ -266,7 +266,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   const showFab = sections.length > 0 || filtered;
 
   return (
-    <View className="flex-1 bg-[#f4f6fd] dark:bg-slate-950">
+    <View className="flex-1 bg-[#f4f6fd]">
       <SectionList
         sections={sections}
         keyExtractor={(item) => `tx-${item.id}`}
@@ -288,7 +288,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
           );
         }}
         renderSectionHeader={({ section }) => (
-          <Text className="px-5 pb-2 pt-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">{section.title}</Text>
+          <Text className="px-5 pb-2 pt-3 text-xs font-semibold uppercase text-slate-500">{section.title}</Text>
         )}
         ListEmptyComponent={empty}
         contentContainerStyle={{ paddingBottom: 96 }}

@@ -33,14 +33,14 @@ export default function CategoriesListScreen({ navigation }: SettingsStackScreen
   ].filter((s) => s.data.length > 0);
 
   return (
-    <View className="flex-1 bg-white dark:bg-slate-950">
+    <View className="flex-1 bg-white">
       <SectionList
         sections={sections}
         keyExtractor={(item) => `category-${item.id}`}
         renderItem={({ item }) => (
           <TouchableOpacity
             onPress={() => navigation.navigate('CategoryForm', { id: item.id })}
-            className="mb-3 flex-row items-center gap-3 rounded-2xl border border-gray-100 bg-gray-50 p-4 dark:border-slate-800 dark:bg-slate-900"
+            className="mb-3 flex-row items-center gap-3 rounded-2xl border border-gray-100 bg-gray-50 p-4"
           >
             <IconBadge
               icon={(item.icon as IoniconName) ?? DEFAULT_CATEGORY_ICON}
@@ -48,28 +48,28 @@ export default function CategoriesListScreen({ navigation }: SettingsStackScreen
               size={40}
             />
             <View className="flex-1 flex-row flex-wrap items-center gap-2">
-              <Text className="text-base text-gray-900 dark:text-white">{item.name}</Text>
+              <Text className="text-base text-gray-900">{item.name}</Text>
               {item.isSystem ? (
-                <View className="rounded-full bg-gray-200 px-2 py-0.5 dark:bg-slate-700">
-                  <Text className="text-xs text-gray-600 dark:text-slate-300">{t('categories.defaultBadge')}</Text>
+                <View className="rounded-full bg-gray-200 px-2 py-0.5">
+                  <Text className="text-xs text-gray-600">{t('categories.defaultBadge')}</Text>
                 </View>
               ) : null}
               {item.isArchived ? (
-                <View className="rounded-full bg-amber-100 px-2 py-0.5 dark:bg-amber-900">
-                  <Text className="text-xs text-amber-800 dark:text-amber-200">{t('categories.archived')}</Text>
+                <View className="rounded-full bg-amber-100 px-2 py-0.5">
+                  <Text className="text-xs text-amber-800">{t('categories.archived')}</Text>
                 </View>
               ) : null}
             </View>
           </TouchableOpacity>
         )}
         renderSectionHeader={({ section }) => (
-          <Text className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-slate-500">
+          <Text className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-gray-400">
             {section.title}
           </Text>
         )}
         ListEmptyComponent={
           !loading ? (
-            <Text className="mt-8 text-center text-gray-400 dark:text-slate-500">{t('categories.empty')}</Text>
+            <Text className="mt-8 text-center text-gray-400">{t('categories.empty')}</Text>
           ) : null
         }
         contentContainerStyle={{ padding: 16, paddingBottom: 96 }}

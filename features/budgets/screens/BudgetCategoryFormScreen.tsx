@@ -37,21 +37,21 @@ export default function BudgetCategoryFormScreen({ route, navigation }: BudgetsS
   };
 
   return (
-    <View className="flex-1 gap-4 bg-white p-4 dark:bg-black">
-      <Text className="text-lg font-semibold text-gray-900 dark:text-gray-100">{categoryName}</Text>
+    <View className="flex-1 gap-4 bg-white p-4">
+      <Text className="text-lg font-semibold text-gray-900">{categoryName}</Text>
 
       <View>
-        <Text className="mb-1 text-sm text-gray-500 dark:text-gray-400">{t('budgets.budgetAmount')}</Text>
+        <Text className="mb-1 text-sm text-gray-500">{t('budgets.budgetAmount')}</Text>
         <TextInput
           value={amountText}
           onChangeText={setAmountText}
           keyboardType="decimal-pad"
           autoFocus
-          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900 dark:border-gray-700 dark:text-gray-100"
+          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
         />
       </View>
 
-      {error ? <Text className="text-red-600 dark:text-red-400">{error}</Text> : null}
+      {error ? <Text className="text-red-600">{error}</Text> : null}
 
       <TouchableOpacity
         onPress={handleSave}

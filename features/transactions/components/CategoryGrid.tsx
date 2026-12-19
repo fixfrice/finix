@@ -53,7 +53,7 @@ export default function CategoryGrid({ categories, selectedId, onSelect, onCreat
             </View>
             <Text
               numberOfLines={1}
-              className={`mt-1 text-xs ${active ? 'font-semibold text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-slate-400'}`}
+              className={`mt-1 text-xs ${active ? 'font-semibold text-blue-600' : 'text-gray-600'}`}
             >
               {c.name}
             </Text>
@@ -62,18 +62,18 @@ export default function CategoryGrid({ categories, selectedId, onSelect, onCreat
       })}
 
       <TouchableOpacity onPress={() => setShowCreate(true)} className="items-center" style={{ width: 72 }}>
-        <View className="h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-gray-300 dark:border-slate-700">
+        <View className="h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-gray-300">
           <Ionicons name="add" size={22} color="#94a3b8" />
         </View>
-        <Text numberOfLines={1} className="mt-1 text-xs text-gray-500 dark:text-slate-400">
+        <Text numberOfLines={1} className="mt-1 text-xs text-gray-500">
           {t('transactions.newCategory')}
         </Text>
       </TouchableOpacity>
 
       <Modal visible={showCreate} transparent animationType="fade" onRequestClose={() => setShowCreate(false)}>
         <Pressable className="flex-1 items-center justify-center bg-black/40 p-6" onPress={() => setShowCreate(false)}>
-          <Pressable className="w-full rounded-2xl bg-white p-4 dark:bg-slate-900">
-            <Text className="mb-2 text-base font-semibold text-gray-900 dark:text-white">
+          <Pressable className="w-full rounded-2xl bg-white p-4">
+            <Text className="mb-2 text-base font-semibold text-gray-900">
               {t('transactions.newCategory')}
             </Text>
             <TextInput
@@ -81,7 +81,7 @@ export default function CategoryGrid({ categories, selectedId, onSelect, onCreat
               onChangeText={setNewName}
               placeholder={t('accounts.namePlaceholder')}
               autoFocus
-              className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900 dark:border-slate-700 dark:text-white"
+              className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
             />
             <TouchableOpacity
               onPress={handleCreate}

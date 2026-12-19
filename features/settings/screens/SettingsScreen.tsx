@@ -29,17 +29,17 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
   useFocusEffect(useCallback(() => refreshDepositViolations(), []));
 
   return (
-    <ScrollView className="bg-white dark:bg-black" contentContainerClassName="items-center gap-3 p-6">
+    <ScrollView className="bg-white" contentContainerClassName="items-center gap-3 p-6">
       {__DEV__ ? <Text className="text-xs text-gray-400">build: {BUILD_MARKER}</Text> : null}
 
-      <Text className="mt-2 self-start text-base font-semibold text-gray-900 dark:text-gray-100">
+      <Text className="mt-2 self-start text-base font-semibold text-gray-900">
         {t('settings.categoriesSection')}
       </Text>
       <View className="w-full">
         <Button title={t('settings.manageCategories')} onPress={() => navigation.navigate('Categories')} />
       </View>
 
-      <Text className="mt-4 self-start text-base font-semibold text-gray-900 dark:text-gray-100">
+      <Text className="mt-4 self-start text-base font-semibold text-gray-900">
         {t('settings.backupSection')}
       </Text>
       <View className="w-full flex-row flex-wrap justify-center gap-3">
@@ -78,25 +78,25 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
       </View>
 
       {violations.length > 0 ? (
-        <View className="mt-4 gap-2 self-stretch rounded-lg bg-red-50 p-4 dark:bg-red-950">
-          <Text className="text-base font-semibold text-red-700 dark:text-red-300">
+        <View className="mt-4 gap-2 self-stretch rounded-lg bg-red-50 p-4">
+          <Text className="text-base font-semibold text-red-700">
             {t('settings.integrityTitle', { count: violations.length })}
           </Text>
-          <Text className="text-sm text-gray-700 dark:text-gray-300">{t('settings.integrityHint')}</Text>
-          <Text selectable className="font-mono text-sm text-gray-800 dark:text-gray-200">
+          <Text className="text-sm text-gray-700">{t('settings.integrityHint')}</Text>
+          <Text selectable className="font-mono text-sm text-gray-800">
             {describeViolations(violations)}
           </Text>
         </View>
       ) : null}
 
       {depositViolations.length > 0 ? (
-        <View className="mt-4 gap-2 self-stretch rounded-lg bg-red-50 p-4 dark:bg-red-950">
-          <Text className="text-base font-semibold text-red-700 dark:text-red-300">
+        <View className="mt-4 gap-2 self-stretch rounded-lg bg-red-50 p-4">
+          <Text className="text-base font-semibold text-red-700">
             {t('settings.depositIssuesTitle', { count: depositViolations.length })}
           </Text>
-          <Text className="text-sm text-gray-700 dark:text-gray-300">{t('settings.depositIssuesHint')}</Text>
+          <Text className="text-sm text-gray-700">{t('settings.depositIssuesHint')}</Text>
           {depositViolations.map((v) => (
-            <Text key={v.accountId} selectable className="text-sm text-gray-800 dark:text-gray-200">
+            <Text key={v.accountId} selectable className="text-sm text-gray-800">
               {v.reason === 'negative'
                 ? t('settings.depositNegative', { name: v.name, balance: formatMoney(v.balance) })
                 : t('settings.depositBelowMin', { name: v.name, balance: formatMoney(v.balance), min: formatMoney(v.minBalance ?? 0) })}
@@ -107,7 +107,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
 
       {__DEV__ ? (
         <>
-          <Text className="mt-4 self-start text-base font-semibold text-gray-900 dark:text-gray-100">
+          <Text className="mt-4 self-start text-base font-semibold text-gray-900">
             {t('settings.devToolsSection')}
           </Text>
           <View className="w-full flex-row flex-wrap justify-center gap-3">
@@ -168,7 +168,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
         </>
       ) : null}
 
-      <Text className="mt-4 text-center text-gray-500 dark:text-gray-400">{status}</Text>
+      <Text className="mt-4 text-center text-gray-500">{status}</Text>
     </ScrollView>
   );
 }

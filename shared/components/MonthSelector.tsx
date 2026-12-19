@@ -11,7 +11,7 @@ type MonthSelectorProps = {
   monthAccessibilityLabel?: string;
 };
 
-const pill = 'items-center justify-center rounded-full border border-gray-100 bg-white dark:border-slate-700 dark:bg-slate-800';
+const pill = 'items-center justify-center rounded-full border border-gray-100 bg-white';
 const shadow = { shadowColor: '#1e3a8a', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 };
 
 export default function MonthSelector({ month, onPrev, onNext, onPressMonth, monthAccessibilityLabel }: MonthSelectorProps) {
@@ -28,7 +28,7 @@ export default function MonthSelector({ month, onPrev, onNext, onPressMonth, mon
         accessibilityLabel={monthAccessibilityLabel}
       >
         <Ionicons name="calendar-outline" size={18} color="#111827" />
-        <Text className="text-base font-semibold text-gray-900 dark:text-gray-100">{formatMonthLabel(month)}</Text>
+        <Text className="text-base font-semibold text-gray-900">{formatMonthLabel(month)}</Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={onNext} className={`h-12 w-12 ${pill}`} style={shadow} accessibilityLabel="Следующий месяц">
         <Ionicons name="chevron-forward" size={20} color="#111827" />

@@ -32,7 +32,7 @@ export default function BudgetOverviewScreen({ navigation }: BudgetsStackScreenP
   );
 
   return (
-    <View className="flex-1 bg-white dark:bg-black">
+    <View className="flex-1 bg-white">
       <MonthSelector month={month} onPrev={prevMonth} onNext={nextMonth} />
       <UnplannedSummaryCard total={unplannedTotal} />
       <PlanVsActualChart rows={rows} />

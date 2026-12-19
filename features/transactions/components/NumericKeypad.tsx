@@ -16,7 +16,7 @@ type NumericKeypadProps = {
 export default function NumericKeypad({ value, onChange }: NumericKeypadProps) {
   return (
     <View>
-      <Text className="mb-2 text-center text-4xl font-bold text-gray-900 dark:text-white">{value || '0'}</Text>
+      <Text className="mb-2 text-center text-4xl font-bold text-gray-900">{value || '0'}</Text>
       <View className="gap-2">
         {KEYS.map((row) => (
           <View key={row.join('')} className="flex-row gap-2">
@@ -24,9 +24,9 @@ export default function NumericKeypad({ value, onChange }: NumericKeypadProps) {
               <TouchableOpacity
                 key={key}
                 onPress={() => onChange(appendKeypadInput(value, key))}
-                className="flex-1 items-center justify-center rounded-xl bg-gray-100 py-3 dark:bg-slate-800"
+                className="flex-1 items-center justify-center rounded-xl bg-gray-100 py-3"
               >
-                <Text className="text-xl font-semibold text-gray-900 dark:text-white">{key}</Text>
+                <Text className="text-xl font-semibold text-gray-900">{key}</Text>
               </TouchableOpacity>
             ))}
           </View>

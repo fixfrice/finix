@@ -206,16 +206,16 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-slate-950">
-        <Text className="text-gray-400 dark:text-slate-400">{t('common.loading')}</Text>
+      <View className="flex-1 items-center justify-center bg-white">
+        <Text className="text-gray-400">{t('common.loading')}</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView className="flex-1 bg-white dark:bg-slate-950" contentContainerClassName="gap-5 p-4">
+    <ScrollView className="flex-1 bg-white" contentContainerClassName="gap-5 p-4">
       {isAccrual ? (
-        <Text className="text-sm text-gray-500 dark:text-slate-400">{t('deposits.interestEditHint')}</Text>
+        <Text className="text-sm text-gray-500">{t('deposits.interestEditHint')}</Text>
       ) : (
         <TransactionTypeSegmented value={type} onChange={setType} />
       )}
@@ -226,9 +226,9 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         <>
           <TouchableOpacity
             onPress={() => setShowDatePicker(true)}
-            className="self-center rounded-full bg-gray-100 px-4 py-1.5 dark:bg-slate-800"
+            className="self-center rounded-full bg-gray-100 px-4 py-1.5"
           >
-            <Text className="text-sm text-gray-700 dark:text-slate-300">{date}</Text>
+            <Text className="text-sm text-gray-700">{date}</Text>
           </TouchableOpacity>
           {showDatePicker ? (
             <DateTimePicker
@@ -266,7 +266,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
           ) : (
             <>
               <View>
-                <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('transactions.account')}</Text>
+                <Text className="mb-1 text-sm text-gray-500">{t('transactions.account')}</Text>
                 {showAccountChips ? (
                   <View className="flex-row flex-wrap gap-2">
                     {accounts.map((a) => {
@@ -275,9 +275,9 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
                         <TouchableOpacity
                           key={a.id}
                           onPress={() => setAccountId(a.id)}
-                          className={`rounded-full px-3 py-1.5 ${active ? 'bg-blue-600' : 'bg-gray-100 dark:bg-slate-800'}`}
+                          className={`rounded-full px-3 py-1.5 ${active ? 'bg-blue-600' : 'bg-gray-100'}`}
                         >
-                          <Text className={active ? 'text-sm text-white' : 'text-sm text-gray-700 dark:text-slate-300'}>
+                          <Text className={active ? 'text-sm text-white' : 'text-sm text-gray-700'}>
                             {a.name}
                           </Text>
                         </TouchableOpacity>
@@ -286,16 +286,16 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
                   </View>
                 ) : (
                   <View className="flex-row items-center gap-2">
-                    <Text className="text-base text-gray-900 dark:text-white">{selectedAccountName}</Text>
+                    <Text className="text-base text-gray-900">{selectedAccountName}</Text>
                     <TouchableOpacity onPress={() => setShowAccountChips(true)}>
-                      <Text className="text-sm text-blue-600 dark:text-blue-400">{t('common.edit')}</Text>
+                      <Text className="text-sm text-blue-600">{t('common.edit')}</Text>
                     </TouchableOpacity>
                   </View>
                 )}
               </View>
 
               <View>
-                <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('transactions.category')}</Text>
+                <Text className="mb-1 text-sm text-gray-500">{t('transactions.category')}</Text>
                 <CategoryGrid
                   categories={categoryOptions}
                   selectedId={categoryId}
@@ -309,7 +309,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
       )}
 
       <TouchableOpacity onPress={() => setShowMore((v) => !v)}>
-        <Text className="text-sm text-blue-600 dark:text-blue-400">
+        <Text className="text-sm text-blue-600">
           {showMore ? `▴ ${t('transactions.more')}` : `▾ ${t('transactions.more')}`}
         </Text>
       </TouchableOpacity>
@@ -317,25 +317,25 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
       {showMore ? (
         <>
           <View>
-            <Text className="mb-1 text-sm text-gray-500 dark:text-slate-400">{t('transactions.note')}</Text>
+            <Text className="mb-1 text-sm text-gray-500">{t('transactions.note')}</Text>
             <TextInput
               value={note}
               onChangeText={setNote}
               placeholder={t('transactions.notePlaceholder')}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900 dark:border-slate-700 dark:text-white"
+              className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
             />
           </View>
 
           {type === 'expense' ? (
             <View className="flex-row items-center justify-between">
-              <Text className="text-sm text-gray-700 dark:text-slate-300">{t('transactions.unplanned')}</Text>
+              <Text className="text-sm text-gray-700">{t('transactions.unplanned')}</Text>
               <Switch value={isUnplanned} onValueChange={setIsUnplanned} />
             </View>
           ) : null}
         </>
       ) : null}
 
-      {error ? <Text className="text-red-600 dark:text-red-400">{error}</Text> : null}
+      {error ? <Text className="text-red-600">{error}</Text> : null}
 
       <TouchableOpacity
         onPress={handleSave}
@@ -348,9 +348,9 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
       {isEdit && !isAccrual ? (
         <TouchableOpacity
           onPress={handleDelete}
-          className="items-center rounded-lg border border-red-300 py-3 dark:border-red-800"
+          className="items-center rounded-lg border border-red-300 py-3"
         >
-          <Text className="text-base font-semibold text-red-600 dark:text-red-400">{t('common.delete')}</Text>
+          <Text className="text-base font-semibold text-red-600">{t('common.delete')}</Text>
         </TouchableOpacity>
       ) : null}
     </ScrollView>

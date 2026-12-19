@@ -22,7 +22,7 @@ type HistoryRow = Awaited<ReturnType<typeof getTransactionsForMonth>>[number];
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View className="flex-row items-center justify-between">
-      <Text className="text-sm text-gray-500 dark:text-slate-400">{label}</Text>
+      <Text className="text-sm text-gray-500">{label}</Text>
       {children}
     </View>
   );
@@ -61,7 +61,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
       title: details?.account.name ?? '',
       headerRight: () => (
         <TouchableOpacity onPress={() => navigation.navigate('AccountForm', { id: accountId })}>
-          <Text className="text-base text-blue-600 dark:text-blue-400">{t('common.edit')}</Text>
+          <Text className="text-base text-blue-600">{t('common.edit')}</Text>
         </TouchableOpacity>
       ),
     });
@@ -91,44 +91,44 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
 
   if (!details) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-slate-950">
-        <Text className="text-gray-400 dark:text-slate-400">{t('common.loading')}</Text>
+      <View className="flex-1 items-center justify-center bg-white">
+        <Text className="text-gray-400">{t('common.loading')}</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView className="flex-1 bg-white dark:bg-slate-950" contentContainerClassName="gap-4 p-4">
-      <View className="gap-2 rounded-2xl border border-gray-100 bg-gray-50 p-4 dark:border-slate-800 dark:bg-slate-900">
+    <ScrollView className="flex-1 bg-white" contentContainerClassName="gap-4 p-4">
+      <View className="gap-2 rounded-2xl border border-gray-100 bg-gray-50 p-4">
         <Stat label={t('deposits.balance')}>
-          <Money value={details.balance} className="text-2xl font-bold text-gray-900 dark:text-white" />
+          <Money value={details.balance} className="text-2xl font-bold text-gray-900" />
         </Stat>
         {details.terms ? (
           <>
             <Stat label={t('deposits.currentRate')}>
-              <Text className="text-base text-gray-900 dark:text-white">
+              <Text className="text-base text-gray-900">
                 {details.currentRateBps != null ? formatRate(details.currentRateBps) : '—'}
               </Text>
             </Stat>
             <Stat label={t('deposits.accruedTotal')}>
-              <Money value={details.accruedTotal} className="text-base text-gray-900 dark:text-white" />
+              <Money value={details.accruedTotal} className="text-base text-gray-900" />
             </Stat>
             {details.nextAccrual ? (
               <Stat label={t('deposits.nextAccrual')}>
-                <Text className="text-base text-gray-900 dark:text-white">
+                <Text className="text-base text-gray-900">
                   {formatMoney(details.nextAccrual.amount)}, {details.nextAccrual.date}
                 </Text>
               </Stat>
             ) : null}
             <Stat label={t('deposits.forecast')}>
-              <Money value={details.forecast} className="text-base text-gray-900 dark:text-white" />
+              <Money value={details.forecast} className="text-base text-gray-900" />
             </Stat>
           </>
         ) : (
           <>
-            <Text className="text-sm text-gray-500 dark:text-slate-400">{t('deposits.noTerms')}</Text>
+            <Text className="text-sm text-gray-500">{t('deposits.noTerms')}</Text>
             <TouchableOpacity onPress={() => navigation.navigate('DepositForm', { accountId })}>
-              <Text className="text-base font-semibold text-blue-600 dark:text-blue-400">{t('deposits.setTerms')}</Text>
+              <Text className="text-base font-semibold text-blue-600">{t('deposits.setTerms')}</Text>
             </TouchableOpacity>
           </>
         )}
@@ -145,17 +145,17 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
           onPress={() => navigation.navigate('TransactionForm', { type: 'transfer', accountId })}
           className="flex-1 items-center rounded-lg border border-blue-600 py-3"
         >
-          <Text className="text-base font-semibold text-blue-600 dark:text-blue-400">{t('deposits.withdraw')}</Text>
+          <Text className="text-base font-semibold text-blue-600">{t('deposits.withdraw')}</Text>
         </TouchableOpacity>
       </View>
 
       {details.terms ? (
         <View className="gap-2">
-          <Text className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-slate-500">
+          <Text className="text-xs font-semibold uppercase tracking-wide text-gray-400">
             {t('deposits.rates')}
           </Text>
           {details.rates.map((r) => (
-            <Text key={r.id} className="text-sm text-gray-700 dark:text-slate-300">
+            <Text key={r.id} className="text-sm text-gray-700">
               {r.validFrom} — {formatRate(r.annualRateBps)}
             </Text>
           ))}
@@ -164,22 +164,22 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
             onChangeText={setRateText}
             keyboardType="decimal-pad"
             placeholder={t('deposits.ratePlaceholder')}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900 dark:border-slate-700 dark:text-white"
+            className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
           />
           <DateField label={t('deposits.rateFrom')} value={rateFrom} onChange={setRateFrom} />
-          {error ? <Text className="text-red-600 dark:text-red-400">{error}</Text> : null}
-          <TouchableOpacity onPress={handleRateChange} className="items-center rounded-lg border border-gray-300 py-2 dark:border-slate-700">
-            <Text className="text-base text-gray-900 dark:text-white">{t('deposits.changeRate')}</Text>
+          {error ? <Text className="text-red-600">{error}</Text> : null}
+          <TouchableOpacity onPress={handleRateChange} className="items-center rounded-lg border border-gray-300 py-2">
+            <Text className="text-base text-gray-900">{t('deposits.changeRate')}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
 
       <View>
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-slate-500">
+        <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           {t('deposits.history')}
         </Text>
         {history.length === 0 ? (
-          <Text className="text-sm text-gray-400 dark:text-slate-500">{t('deposits.historyEmpty')}</Text>
+          <Text className="text-sm text-gray-400">{t('deposits.historyEmpty')}</Text>
         ) : (
           history.map((row) => {
             const { value, signed } = displayAmount(row, accountId);

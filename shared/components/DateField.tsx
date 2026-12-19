@@ -23,19 +23,19 @@ export default function DateField({ label, value, placeholder, onChange, onClear
   const [open, setOpen] = useState(false);
   return (
     <View>
-      <Text className="mb-1 text-sm text-gray-500 dark:text-gray-400">{label}</Text>
+      <Text className="mb-1 text-sm text-gray-500">{label}</Text>
       <View className="flex-row items-center gap-3">
         <TouchableOpacity
           onPress={() => setOpen(true)}
-          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
+          className="flex-1 rounded-lg border border-gray-200 px-3 py-2"
         >
-          <Text className={value ? 'text-base text-gray-900 dark:text-gray-100' : 'text-base text-gray-400'}>
+          <Text className={value ? 'text-base text-gray-900' : 'text-base text-gray-400'}>
             {value ?? placeholder}
           </Text>
         </TouchableOpacity>
         {value && onClear ? (
           <TouchableOpacity onPress={onClear}>
-            <Text className="text-sm text-blue-600 dark:text-blue-400">✕</Text>
+            <Text className="text-sm text-blue-600">✕</Text>
           </TouchableOpacity>
         ) : null}
       </View>

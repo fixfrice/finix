@@ -18,7 +18,7 @@ export default function IconPicker({ value, color, onChange }: IconPickerProps) 
             key={icon}
             onPress={() => onChange(icon)}
             className={`h-12 w-12 items-center justify-center rounded-full border-2 ${
-              active ? 'border-blue-500' : 'border-transparent bg-gray-200 dark:bg-slate-700'
+              active ? 'border-blue-500' : 'border-transparent bg-gray-200'
             }`}
             style={active ? { backgroundColor: color } : undefined}
           >

@@ -47,14 +47,14 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
   };
 
   return (
-    <View className="flex-1 bg-white dark:bg-slate-950">
+    <View className="flex-1 bg-white">
       <SectionList
         sections={sections}
         keyExtractor={(item) => `account-${item.id}`}
         ListHeaderComponent={
-          <View className="mb-2 mt-4 items-center gap-1 rounded-2xl border border-gray-100 bg-gray-50 p-6 dark:border-slate-800 dark:bg-slate-900">
-            <Text className="text-sm text-gray-500 dark:text-slate-400">{t('accounts.netWorth')}</Text>
-            <Money value={netWorth} className="text-4xl font-bold text-gray-900 dark:text-white" />
+          <View className="mb-2 mt-4 items-center gap-1 rounded-2xl border border-gray-100 bg-gray-50 p-6">
+            <Text className="text-sm text-gray-500">{t('accounts.netWorth')}</Text>
+            <Money value={netWorth} className="text-4xl font-bold text-gray-900" />
           </View>
         }
         renderItem={({ item }) => (
@@ -71,18 +71,18 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
           />
         )}
         renderSectionHeader={({ section }) => (
-          <Text className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-slate-500">
+          <Text className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-gray-400">
             {section.title}
           </Text>
         )}
         ListFooterComponent={
           <TouchableOpacity onPress={() => navigation.navigate('DepositForm', undefined)} className="mt-2 self-start">
-            <Text className="text-base font-semibold text-blue-600 dark:text-blue-400">+ {t('deposits.add')}</Text>
+            <Text className="text-base font-semibold text-blue-600">+ {t('deposits.add')}</Text>
           </TouchableOpacity>
         }
         ListEmptyComponent={
           !loading ? (
-            <Text className="mt-8 text-center text-gray-400 dark:text-slate-500">{t('accounts.empty')}</Text>
+            <Text className="mt-8 text-center text-gray-400">{t('accounts.empty')}</Text>
           ) : null
         }
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 96 }}

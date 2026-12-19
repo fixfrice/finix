@@ -23,19 +23,19 @@ export default function SelectField<T extends string | number>({
 
   return (
     <View>
-      <Text className="mb-1 text-sm text-gray-500 dark:text-gray-400">{label}</Text>
+      <Text className="mb-1 text-sm text-gray-500">{label}</Text>
       <TouchableOpacity
         onPress={() => setOpen(true)}
-        className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700"
+        className="rounded-lg border border-gray-200 px-3 py-2"
       >
-        <Text className={selected ? 'text-base text-gray-900 dark:text-gray-100' : 'text-base text-gray-400'}>
+        <Text className={selected ? 'text-base text-gray-900' : 'text-base text-gray-400'}>
           {selected ? selected.label : placeholder}
         </Text>
       </TouchableOpacity>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable className="flex-1 justify-end bg-black/40" onPress={() => setOpen(false)}>
-          <Pressable className="max-h-96 rounded-t-2xl bg-white p-2 dark:bg-gray-900">
+          <Pressable className="max-h-96 rounded-t-2xl bg-white p-2">
             <FlatList
               data={options}
               keyExtractor={(item) => String(item.value)}
@@ -47,7 +47,7 @@ export default function SelectField<T extends string | number>({
                   }}
                   className="px-4 py-3"
                 >
-                  <Text className="text-base text-gray-900 dark:text-gray-100">{item.label}</Text>
+                  <Text className="text-base text-gray-900">{item.label}</Text>
                 </TouchableOpacity>
               )}
             />

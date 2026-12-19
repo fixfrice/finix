@@ -13,12 +13,12 @@ import SelectField from '../../../shared/components/SelectField';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
 const inputClass =
-  'rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900 dark:border-gray-700 dark:text-gray-100';
+  'rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View>
-      <Text className="mb-1 text-sm text-gray-500 dark:text-gray-400">{label}</Text>
+      <Text className="mb-1 text-sm text-gray-500">{label}</Text>
       {children}
     </View>
   );
@@ -101,7 +101,7 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
   };
 
   return (
-    <ScrollView className="flex-1 bg-white dark:bg-black" contentContainerClassName="gap-4 p-4">
+    <ScrollView className="flex-1 bg-white" contentContainerClassName="gap-4 p-4">
       {existingId == null ? (
         <Field label={t('accounts.name')}>
           <TextInput value={name} onChangeText={setName} placeholder={t('accounts.namePlaceholder')} className={inputClass} />
@@ -119,16 +119,16 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
       </Field>
 
       <Field label={t('deposits.capitalization')}>
-        <View className="flex-row rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
+        <View className="flex-row rounded-lg bg-gray-100 p-1">
           {(['monthly', 'none'] as const).map((key) => {
             const active = capitalization === key;
             return (
               <TouchableOpacity
                 key={key}
                 onPress={() => setCapitalization(key)}
-                className={`flex-1 items-center rounded-md py-2 ${active ? 'bg-white dark:bg-gray-700' : ''}`}
+                className={`flex-1 items-center rounded-md py-2 ${active ? 'bg-white' : ''}`}
               >
-                <Text className={active ? 'text-sm font-semibold text-gray-900 dark:text-gray-100' : 'text-sm text-gray-500 dark:text-gray-400'}>
+                <Text className={active ? 'text-sm font-semibold text-gray-900' : 'text-sm text-gray-500'}>
                   {t(key === 'monthly' ? 'deposits.capitalizationMonthly' : 'deposits.capitalizationNone')}
                 </Text>
               </TouchableOpacity>
@@ -159,7 +159,7 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
       />
 
       <View className="flex-row items-center justify-between">
-        <Text className="flex-1 text-sm text-gray-700 dark:text-gray-300">{t('deposits.canWithdraw')}</Text>
+        <Text className="flex-1 text-sm text-gray-700">{t('deposits.canWithdraw')}</Text>
         <Switch value={canWithdraw} onValueChange={setCanWithdraw} />
       </View>
 
@@ -196,7 +196,7 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
         </>
       ) : null}
 
-      {error ? <Text className="text-red-600 dark:text-red-400">{error}</Text> : null}
+      {error ? <Text className="text-red-600">{error}</Text> : null}
 
       <TouchableOpacity
         onPress={handleSave}

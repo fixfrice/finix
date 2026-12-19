@@ -13,9 +13,9 @@ type MoneyProps = Omit<TextProps, 'children'> & {
 export default function Money({ value, signDisplay = 'auto', colorBySign = false, className, ...rest }: MoneyProps) {
   const signClass = colorBySign
     ? value > 0
-      ? 'text-green-700 dark:text-emerald-400'
+      ? 'text-green-700'
       : value < 0
-        ? 'text-red-600 dark:text-red-400'
+        ? 'text-red-600'
         : ''
     : '';
   return (
