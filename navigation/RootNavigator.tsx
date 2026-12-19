@@ -1,6 +1,5 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useTheme } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -109,7 +108,7 @@ const Tab = createBottomTabNavigator<RootTabParamList>();
 // Space under the floating tab bar, above the system navigation area.
 const TAB_BAR_GAP = 8;
 
-function TabIcon({ name, color, focused, dark }: { name: keyof typeof Ionicons.glyphMap; color: string; focused: boolean; dark: boolean }) {
+function TabIcon({ name, color, focused }: { name: keyof typeof Ionicons.glyphMap; color: string; focused: boolean }) {
   return (
     <View
       style={{
@@ -118,7 +117,7 @@ function TabIcon({ name, color, focused, dark }: { name: keyof typeof Ionicons.g
         borderRadius: 12,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: focused ? (dark ? '#1e3a8a' : '#e0e7ff') : 'transparent',
+        backgroundColor: focused ? '#e0e7ff' : 'transparent',
       }}
     >
       <Ionicons name={name} size={22} color={color} />
@@ -128,19 +127,17 @@ function TabIcon({ name, color, focused, dark }: { name: keyof typeof Ionicons.g
 
 export default function RootNavigator() {
   const { t } = useTranslation();
-  const { colors, dark } = useTheme();
-  const tokens = dark ? palette.dark : palette.light;
   const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: tokens.textSecondary,
+        tabBarActiveTintColor: palette.accent,
+        tabBarInactiveTintColor: palette.textSecondary,
         tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
         tabBarStyle: {
-          backgroundColor: colors.background,
+          backgroundColor: palette.background,
           borderTopWidth: 0,
           elevation: 0,
           height: 72 + TAB_BAR_GAP + insets.bottom,
@@ -157,7 +154,7 @@ export default function RootNavigator() {
               top: 0,
               bottom: TAB_BAR_GAP + insets.bottom,
               borderRadius: 28,
-              backgroundColor: dark ? palette.dark.card : '#ffffff',
+              backgroundColor: palette.card,
               shadowColor: '#1e3a8a',
               shadowOpacity: 0.08,
               shadowRadius: 16,
@@ -174,7 +171,7 @@ export default function RootNavigator() {
         options={{
           title: t('tabs.transactions'),
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'list' : 'list-outline'} color={color} focused={focused} dark={dark} />
+            <TabIcon name={focused ? 'list' : 'list-outline'} color={color} focused={focused} />
           ),
         }}
       />
@@ -184,7 +181,7 @@ export default function RootNavigator() {
         options={{
           title: t('tabs.accounts'),
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'wallet' : 'wallet-outline'} color={color} focused={focused} dark={dark} />
+            <TabIcon name={focused ? 'wallet' : 'wallet-outline'} color={color} focused={focused} />
           ),
         }}
       />
@@ -194,7 +191,7 @@ export default function RootNavigator() {
         options={{
           title: t('tabs.budgets'),
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'pie-chart' : 'pie-chart-outline'} color={color} focused={focused} dark={dark} />
+            <TabIcon name={focused ? 'pie-chart' : 'pie-chart-outline'} color={color} focused={focused} />
           ),
         }}
       />
@@ -204,7 +201,7 @@ export default function RootNavigator() {
         options={{
           title: t('tabs.settings'),
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'settings' : 'settings-outline'} color={color} focused={focused} dark={dark} />
+            <TabIcon name={focused ? 'settings' : 'settings-outline'} color={color} focused={focused} />
           ),
         }}
       />

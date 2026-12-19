@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { Alert, Button, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Button, ScrollView, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { getDb, getSqlite } from '../../../db/client';
 import {
@@ -16,7 +16,6 @@ import { describeViolations } from '../../../db/pragmas';
 import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
 import { catchUpInterest, refreshDepositViolations } from '../../deposits/catchUp';
 import { formatMoney } from '../../../lib/money';
-import { useThemeStore, type ThemeMode } from '../../../shared/store/useThemeStore';
 import type { SettingsStackScreenProps } from '../../../navigation/types';
 
 const BUILD_MARKER = 'full-ui-v7';
@@ -24,49 +23,16 @@ const BUILD_MARKER = 'full-ui-v7';
 export default function SettingsScreen({ navigation }: SettingsStackScreenProps<'Settings'>) {
   const { t } = useTranslation();
   const [status, setStatus] = useState('');
-  const { theme, setTheme } = useThemeStore();
   const { violations, depositViolations, setViolations } = useIntegrityStore();
 
   // A top-up elsewhere may have fixed a deposit since the last catch-up.
   useFocusEffect(useCallback(() => refreshDepositViolations(), []));
-
-  const themeOptions: { key: ThemeMode; label: string }[] = [
-    { key: 'system', label: t('settings.themeSystem') },
-    { key: 'light', label: t('settings.themeLight') },
-    { key: 'dark', label: t('settings.themeDark') },
-  ];
 
   return (
     <ScrollView className="bg-white dark:bg-black" contentContainerClassName="items-center gap-3 p-6">
       {__DEV__ ? <Text className="text-xs text-gray-400">build: {BUILD_MARKER}</Text> : null}
 
       <Text className="mt-2 self-start text-base font-semibold text-gray-900 dark:text-gray-100">
-        {t('settings.themeSection')}
-      </Text>
-      <View className="flex-row self-stretch rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
-        {themeOptions.map((opt) => {
-          const active = theme === opt.key;
-          return (
-            <TouchableOpacity
-              key={opt.key}
-              onPress={() => setTheme(opt.key)}
-              className={`flex-1 items-center rounded-md py-2 ${active ? 'bg-white dark:bg-gray-700' : ''}`}
-            >
-              <Text
-                className={
-                  active
-                    ? 'text-sm font-semibold text-gray-900 dark:text-gray-100'
-                    : 'text-sm text-gray-500 dark:text-gray-400'
-                }
-              >
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <Text className="mt-4 self-start text-base font-semibold text-gray-900 dark:text-gray-100">
         {t('settings.categoriesSection')}
       </Text>
       <View className="w-full">

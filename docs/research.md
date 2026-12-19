@@ -53,7 +53,7 @@
 
 - **Чистые функции:** `db/balanceEffects.ts`, `features/backup/backupLogic.ts`, `features/transactions/{accountSelection,numericKeypadInput}.ts`, `shared/store/monthUtils.ts`, `lib/money.ts`.
 - **SQL:** в `db/queries.ts` и `db/writes.ts`. Часть логики (валидация формы) живёт прямо в экранах.
-- **Zustand:** только для UI-состояния — выбранный месяц, фильтры, тема.
+- **Zustand:** только для UI-состояния — выбранный месяц, фильтры. Тема одна, светлая (Этап 2).
 - **Тесты:** jest + ts-jest в окружении `node`. Тестируются только чистые функции, **ничего не мокается**. Правило: тестируемый код не импортирует нативные модули. Работа с БД проверяется только вручную на устройстве (`verifyDataLayer`).
 
 ## 7. Навигация и экраны

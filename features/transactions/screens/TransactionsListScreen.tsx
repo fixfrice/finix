@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect, useTheme } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { ScrollView, SectionList, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,7 +34,6 @@ const TRANSFER_COLOR = '#6366f1';
 const cardShadow = { shadowColor: '#1e3a8a', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 };
 
 function Chip({ label, icon, active, onPress }: { label: string; icon?: IoniconName; active: boolean; onPress: () => void }) {
-  const idle = useTheme().dark ? '#cbd5e1' : '#374151';
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -42,14 +41,13 @@ function Chip({ label, icon, active, onPress }: { label: string; icon?: IoniconN
         active ? 'border-blue-600 bg-blue-600' : 'border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-800'
       }`}
     >
-      {icon ? <Ionicons name={icon} size={15} color={active ? '#fff' : idle} /> : null}
+      {icon ? <Ionicons name={icon} size={15} color={active ? '#fff' : '#374151'} /> : null}
       <Text className={`text-sm ${active ? 'font-semibold text-white' : 'text-gray-700 dark:text-gray-300'}`}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
 function RoundButton({ icon, onPress, label, dot }: { icon: IoniconName; onPress: () => void; label: string; dot?: boolean }) {
-  const color = useTheme().dark ? '#e2e8f0' : '#111827';
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -57,7 +55,7 @@ function RoundButton({ icon, onPress, label, dot }: { icon: IoniconName; onPress
       className="h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-slate-800"
       style={cardShadow}
     >
-      <Ionicons name={icon} size={20} color={color} />
+      <Ionicons name={icon} size={20} color="#111827" />
       {dot ? <View className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500 dark:border-slate-800" /> : null}
     </TouchableOpacity>
   );
