@@ -1,32 +1,86 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
-import { ScrollView, SectionList, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect, useTheme } from '@react-navigation/native';
+import { ScrollView, SectionList, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getTransactionsForMonth, getAccountsWithBalances, getCategories } from '../../../db/queries';
+import {
+  getTransactionsForMonth,
+  getAccountsWithBalances,
+  getCategories,
+  getMonthTotals,
+  getNetWorthAtMonthEnds,
+  type MonthTotals,
+} from '../../../db/queries';
 import MonthSelector from '../../../shared/components/MonthSelector';
 import TransactionRow from '../components/TransactionRow';
+import BalanceCard from '../components/BalanceCard';
 import { displayAmount } from '../displayAmount';
 import { useSelectedMonthStore } from '../../../shared/store/useSelectedMonthStore';
-import { useTransactionFiltersStore } from '../store/useTransactionFiltersStore';
+import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
+import { currentMonth, formatDayLabel, formatMonthName, shiftMonth } from '../../../shared/store/monthUtils';
+import { DEFAULT_CATEGORY_COLOR, DEFAULT_CATEGORY_ICON, type IoniconName } from '../../../shared/theme/categoryPresets';
+import { formatMoney } from '../../../lib/money';
+import { useTransactionFiltersStore, type TypeFilter } from '../store/useTransactionFiltersStore';
 import type { TransactionsStackScreenProps } from '../../../navigation/types';
 
 type TransactionListRow = Awaited<ReturnType<typeof getTransactionsForMonth>>[number];
 type Account = Awaited<ReturnType<typeof getAccountsWithBalances>>[number];
 type Category = Awaited<ReturnType<typeof getCategories>>[number];
 
+const HISTORY_MONTHS = 6;
+const TRANSFER_COLOR = '#6366f1';
+const cardShadow = { shadowColor: '#1e3a8a', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 };
+
+function Chip({ label, icon, active, onPress }: { label: string; icon?: IoniconName; active: boolean; onPress: () => void }) {
+  const idle = useTheme().dark ? '#cbd5e1' : '#374151';
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      className={`h-9 flex-row items-center gap-1.5 rounded-full border px-4 ${
+        active ? 'border-blue-600 bg-blue-600' : 'border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-800'
+      }`}
+    >
+      {icon ? <Ionicons name={icon} size={15} color={active ? '#fff' : idle} /> : null}
+      <Text className={`text-sm ${active ? 'font-semibold text-white' : 'text-gray-700 dark:text-gray-300'}`}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function RoundButton({ icon, onPress, label, dot }: { icon: IoniconName; onPress: () => void; label: string; dot?: boolean }) {
+  const color = useTheme().dark ? '#e2e8f0' : '#111827';
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityLabel={label}
+      className="h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-slate-800"
+      style={cardShadow}
+    >
+      <Ionicons name={icon} size={20} color={color} />
+      {dot ? <View className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500 dark:border-slate-800" /> : null}
+    </TouchableOpacity>
+  );
+}
+
 export default function TransactionsListScreen({ navigation }: TransactionsStackScreenProps<'TransactionsList'>) {
   const { t } = useTranslation();
-  const { month, nextMonth, prevMonth } = useSelectedMonthStore();
-  const { accountId, unplannedOnly, setAccountId, setUnplannedOnly } = useTransactionFiltersStore();
+  const insets = useSafeAreaInsets();
+  const { month, nextMonth, prevMonth, setMonth } = useSelectedMonthStore();
+  const { accountId, unplannedOnly, type, setAccountId, setUnplannedOnly, setType, reset } = useTransactionFiltersStore();
+  const filtered = type !== 'all' || unplannedOnly || accountId !== null;
+  const hasIssues = useIntegrityStore((s) => s.violations.length + s.depositViolations.length > 0);
 
   const [rows, setRows] = useState<TransactionListRow[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [history, setHistory] = useState<number[]>([]);
+  const [totals, setTotals] = useState<MonthTotals>({ income: 0, expense: 0 });
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const [tx, acc, cat] = await Promise.all([
+    const months = Array.from({ length: HISTORY_MONTHS }, (_, i) => shiftMonth(month, i - HISTORY_MONTHS + 1));
+    const [tx, acc, cat, worth, monthTotals] = await Promise.all([
       getTransactionsForMonth(getDb(), { month, accountId, unplannedOnly }),
       getAccountsWithBalances(getDb()),
       // includeArchived: true -- this list resolves category names for historical
@@ -34,10 +88,14 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
       // archived ones here would break those labels, unlike the transaction form's category
       // picker (getCategories() with no args), which correctly hides them from new entries.
       getCategories(getDb(), { includeArchived: true }),
+      getNetWorthAtMonthEnds(getDb(), months),
+      getMonthTotals(getDb(), month),
     ]);
     setRows(tx);
     setAccounts(acc);
     setCategories(cat);
+    setHistory(worth);
+    setTotals(monthTotals);
     setLoading(false);
   }, [month, accountId, unplannedOnly]);
 
@@ -48,7 +106,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   );
 
   const accountNameById = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
-  const categoryNameById = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   const labelFor = useCallback(
     (row: TransactionListRow): string => {
@@ -57,63 +115,173 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
         const to = row.toAccountId != null ? accountNameById.get(row.toAccountId) ?? '?' : '?';
         return `${from} → ${to}`;
       }
-      return row.categoryId != null ? categoryNameById.get(row.categoryId) ?? '?' : accountNameById.get(row.accountId) ?? '?';
+      return row.categoryId != null ? categoryById.get(row.categoryId)?.name ?? '?' : accountNameById.get(row.accountId) ?? '?';
     },
-    [accountNameById, categoryNameById]
+    [accountNameById, categoryById]
   );
 
   const sections = useMemo(() => {
     const byDate = new Map<string, TransactionListRow[]>();
     for (const row of rows) {
+      if (type !== 'all' && row.type !== type) continue;
       const list = byDate.get(row.date) ?? [];
       list.push(row);
       byDate.set(row.date, list);
     }
     return Array.from(byDate.entries())
       .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-      .map(([date, data]) => ({ title: date, data }));
-  }, [rows]);
+      .map(([date, data]) => ({ title: formatDayLabel(date), data }));
+  }, [rows, type]);
 
-  return (
-    <View className="flex-1 bg-white dark:bg-black">
-      <MonthSelector month={month} onPrev={prevMonth} onNext={nextMonth} />
+  const delta = useMemo(() => {
+    if (history.length < 2) return null;
+    const cur = history[history.length - 1];
+    const prev = history[history.length - 2];
+    const diff = cur - prev;
+    const value =
+      prev > 0
+        ? `${diff >= 0 ? '+' : '−'}${Math.round((Math.abs(diff) / prev) * 100)}%`
+        : formatMoney(diff, { signDisplay: 'always' });
+    return { label: t('transactions.balanceDelta', { delta: value, month: formatMonthName(shiftMonth(month, -1), 'dative') }), positive: diff >= 0 };
+  }, [history, month, t]);
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="max-h-12 flex-grow-0 px-4">
-        <View className="flex-row items-center gap-2 pb-2">
-          <TouchableOpacity
-            onPress={() => setAccountId(null)}
-            className={`rounded-full px-3 py-1.5 ${accountId === null ? 'bg-blue-600' : 'bg-gray-100 dark:bg-gray-800'}`}
-          >
-            <Text className={accountId === null ? 'text-sm text-white' : 'text-sm text-gray-700 dark:text-gray-300'}>
-              {t('transactions.filterAllAccounts')}
-            </Text>
-          </TouchableOpacity>
-          {accounts.map((a) => (
-            <TouchableOpacity
-              key={a.id}
-              onPress={() => setAccountId(a.id)}
-              className={`rounded-full px-3 py-1.5 ${accountId === a.id ? 'bg-blue-600' : 'bg-gray-100 dark:bg-gray-800'}`}
-            >
-              <Text className={accountId === a.id ? 'text-sm text-white' : 'text-sm text-gray-700 dark:text-gray-300'}>
-                {a.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
-          <View className="flex-row items-center gap-1.5 pl-2">
-            <Text className="text-sm text-gray-700 dark:text-gray-300">{t('transactions.filterUnplannedOnly')}</Text>
-            <Switch value={unplannedOnly} onValueChange={setUnplannedOnly} />
-          </View>
+  const typeFilters: { value: TypeFilter; label: string; icon?: IoniconName }[] = [
+    { value: 'all', label: t('transactions.filterAll') },
+    { value: 'expense', label: t('transactions.filterExpense'), icon: 'arrow-down' },
+    { value: 'income', label: t('transactions.filterIncome'), icon: 'arrow-up' },
+    { value: 'transfer', label: t('transactions.filterTransfer'), icon: 'swap-horizontal' },
+  ];
+
+  const header = (
+    <View style={{ paddingTop: insets.top + 12 }}>
+      <View className="flex-row items-start justify-between px-5">
+        <View className="flex-1 pr-3">
+          <Text className="text-3xl font-bold text-slate-900 dark:text-white">{t('transactions.title')}</Text>
+          <Text className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('transactions.subtitle')}</Text>
         </View>
+        <View className="flex-row gap-2">
+          {hasIssues ? (
+            <RoundButton
+              icon="notifications-outline"
+              dot
+              label={t('transactions.dataIssues')}
+              onPress={() => navigation.navigate('SettingsTab', { screen: 'Settings' })}
+            />
+          ) : null}
+          <RoundButton
+            icon="settings-outline"
+            label={t('transactions.openSettings')}
+            onPress={() => navigation.navigate('SettingsTab', { screen: 'Settings' })}
+          />
+        </View>
+      </View>
+
+      <View className="px-4 pt-5">
+        <BalanceCard
+          label={t('transactions.balanceEnd')}
+          totalsLabel={t('transactions.monthTotals', {
+            income: `+${formatMoney(totals.income)}`,
+            expense: `−${formatMoney(totals.expense)}`,
+          })}
+          history={history}
+          deltaLabel={delta?.label ?? null}
+          deltaPositive={delta?.positive ?? true}
+        />
+      </View>
+
+      <View className="pt-3">
+        <MonthSelector
+          month={month}
+          onPrev={prevMonth}
+          onNext={nextMonth}
+          onPressMonth={() => setMonth(currentMonth())}
+          monthAccessibilityLabel={t('transactions.currentMonth')}
+        />
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-4 pt-1">
+        {typeFilters.map((f) => (
+          <Chip key={f.value} label={f.label} icon={f.icon} active={type === f.value} onPress={() => setType(f.value)} />
+        ))}
+        <Chip
+          label={t('transactions.filterUnplanned')}
+          icon="alert-circle-outline"
+          active={unplannedOnly}
+          onPress={() => setUnplannedOnly(!unplannedOnly)}
+        />
       </ScrollView>
 
+      {accounts.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-4 pt-2">
+          <Chip label={t('transactions.filterAllAccounts')} icon="wallet-outline" active={accountId === null} onPress={() => setAccountId(null)} />
+          {accounts.map((a) => (
+            <Chip key={a.id} label={a.name} active={accountId === a.id} onPress={() => setAccountId(a.id)} />
+          ))}
+        </ScrollView>
+      ) : null}
+      <View className="h-3" />
+    </View>
+  );
+
+  // With a filter on, an empty list may still hide transactions of the month: say so and offer the way back.
+  const noMatches = (
+    <View className="items-center px-8 pt-10">
+      <View className="h-20 w-20 items-center justify-center rounded-full bg-blue-100/70 dark:bg-blue-950">
+        <Ionicons name="search-outline" size={36} color="#2563eb" />
+      </View>
+      <Text className="mt-5 text-center text-xl font-bold text-slate-900 dark:text-white">{t('transactions.noMatches')}</Text>
+      <TouchableOpacity
+        onPress={reset}
+        className="mt-5 h-12 flex-row items-center gap-2 rounded-full border border-blue-600 px-6"
+      >
+        <Ionicons name="close-circle-outline" size={20} color="#2563eb" />
+        <Text className="text-base font-semibold text-blue-600 dark:text-blue-400">{t('transactions.resetFilter')}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const emptyMonth = (
+    <View className="items-center px-8 pt-6">
+      <View className="h-36 w-36 items-center justify-center rounded-full bg-blue-100/70 dark:bg-blue-950">
+        <View className="h-24 w-24 items-center justify-center rounded-3xl bg-white dark:bg-slate-800" style={cardShadow}>
+          <Ionicons name="receipt-outline" size={52} color="#2563eb" />
+        </View>
+        <View className="absolute bottom-5 right-5 h-11 w-11 items-center justify-center rounded-full border-4 border-white bg-blue-600 dark:border-slate-900">
+          <Ionicons name="time-outline" size={20} color="#fff" />
+        </View>
+      </View>
+      <Text className="mt-6 text-center text-xl font-bold text-slate-900 dark:text-white">{t('transactions.empty')}</Text>
+      <Text className="mt-2 text-center text-sm text-slate-500 dark:text-slate-400">{t('transactions.emptyHint')}</Text>
+      <TouchableOpacity
+        onPress={() => navigation.navigate('TransactionForm', undefined)}
+        className="mt-6 h-14 flex-row items-center gap-2 rounded-full bg-blue-600 px-8"
+        style={{ shadowColor: '#2563eb', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
+      >
+        <Ionicons name="add" size={22} color="#fff" />
+        <Text className="text-base font-semibold text-white">{t('transactions.add')}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const empty = loading ? null : filtered ? noMatches : emptyMonth;
+  // The empty month has its own big «Добавить»; everywhere else, the floating one stays.
+  const showFab = sections.length > 0 || filtered;
+
+  return (
+    <View className="flex-1 bg-[#f4f6fd] dark:bg-slate-950">
       <SectionList
         sections={sections}
         keyExtractor={(item) => `tx-${item.id}`}
+        ListHeaderComponent={header}
+        stickySectionHeadersEnabled={false}
         renderItem={({ item }) => {
           const { value, signed } = displayAmount(item, accountId);
+          const category = item.categoryId != null ? categoryById.get(item.categoryId) : undefined;
           return (
             <TransactionRow
               label={labelFor(item)}
+              icon={item.type === 'transfer' ? 'swap-horizontal' : ((category?.icon as IoniconName | null) ?? DEFAULT_CATEGORY_ICON)}
+              iconColor={item.type === 'transfer' ? TRANSFER_COLOR : category?.color ?? DEFAULT_CATEGORY_COLOR}
               amount={value}
               colorBySign={signed}
               isUnplanned={item.isUnplanned}
@@ -122,21 +290,22 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
           );
         }}
         renderSectionHeader={({ section }) => (
-          <Text className="bg-gray-50 px-4 py-2 text-xs font-semibold uppercase text-gray-500 dark:bg-gray-900 dark:text-gray-400">
-            {section.title}
-          </Text>
+          <Text className="px-5 pb-2 pt-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">{section.title}</Text>
         )}
-        ListEmptyComponent={!loading ? <Text className="mt-8 text-center text-gray-400">{t('transactions.empty')}</Text> : null}
+        ListEmptyComponent={empty}
         contentContainerStyle={{ paddingBottom: 96 }}
       />
 
-      <TouchableOpacity
-        onPress={() => navigation.navigate('TransactionForm', undefined)}
-        accessibilityLabel={t('transactions.add')}
-        className="absolute bottom-6 right-6 h-14 w-14 items-center justify-center rounded-full bg-blue-600 shadow-lg"
-      >
-        <Text className="text-3xl leading-none text-white">+</Text>
-      </TouchableOpacity>
+      {showFab ? (
+        <TouchableOpacity
+          onPress={() => navigation.navigate('TransactionForm', undefined)}
+          accessibilityLabel={t('transactions.add')}
+          className="absolute bottom-5 right-5 h-14 w-14 items-center justify-center rounded-full bg-blue-600"
+          style={{ shadowColor: '#2563eb', shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 }}
+        >
+          <Ionicons name="add" size={28} color="#fff" />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }

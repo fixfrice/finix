@@ -53,6 +53,49 @@ export async function getNetWorth(db: Db): Promise<number> {
   return row?.total ?? 0;
 }
 
+/** getNetWorth as of the last day of each month ('YYYY-MM', ascending). */
+export async function getNetWorthAtMonthEnds(db: Db, months: string[]): Promise<number[]> {
+  const live = (alias: string) => sql.raw(`${alias}.is_archived = 0`);
+  const [opening] = db.all<{ total: number }>(
+    sql`SELECT COALESCE(SUM(opening_balance), 0) AS total FROM accounts a WHERE ${live('a')}`
+  );
+  const flows = db.all<{ month: string; flow: number }>(sql`
+    SELECT strftime('%Y-%m', t.date) AS month, SUM(
+      CASE
+        WHEN t.type = 'income'  AND ${live('fa')} THEN  t.amount
+        WHEN t.type = 'expense' AND ${live('fa')} THEN -t.amount
+        WHEN t.type = 'transfer' THEN
+          (CASE WHEN ${live('ta')} THEN t.amount ELSE 0 END) - (CASE WHEN ${live('fa')} THEN t.amount ELSE 0 END)
+        ELSE 0
+      END
+    ) AS flow
+    FROM transactions t
+    JOIN accounts fa ON fa.id = t.account_id
+    LEFT JOIN accounts ta ON ta.id = t.to_account_id
+    GROUP BY month
+  `);
+  return months.map((m) => flows.reduce((sum, f) => (f.month <= m ? sum + f.flow : sum), opening.total));
+}
+
+export type MonthTotals = { income: number; expense: number };
+
+/**
+ * Income and expense of one month ('YYYY-MM') on the accounts getNetWorth counts, so the balance
+ * card's two lines agree. Transfers move money between accounts and earn or cost nothing, so they
+ * are left out; deposit interest is income and stays in.
+ */
+export async function getMonthTotals(db: Db, month: string): Promise<MonthTotals> {
+  const [row] = db.all<MonthTotals>(sql`
+    SELECT
+      COALESCE(SUM(CASE WHEN t.type = 'income'  THEN t.amount ELSE 0 END), 0) AS income,
+      COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0) AS expense
+    FROM transactions t
+    JOIN accounts a ON a.id = t.account_id
+    WHERE a.is_archived = 0 AND strftime('%Y-%m', t.date) = ${month}
+  `);
+  return row ?? { income: 0, expense: 0 };
+}
+
 export type PlanVsActualRow = {
   categoryId: number;
   categoryName: string;

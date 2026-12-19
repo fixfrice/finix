@@ -31,6 +31,10 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit
 
+      # ts-jest only transpiles; the tests are type-checked here.
+      - name: Type check tests
+        run: npx tsc -p tsconfig.jest.json
+
       - name: Tests
         run: npm test -- --ci
 
