@@ -99,7 +99,7 @@
 7. **Нет jest-тестов БД.** Идемпотентность начислений и импорта проверять через чистые функции и вручную на устройстве.
 8. **Окружение:**
    - тестирование идёт на телефоне по USB (`npm run android:usb`), а не на эмуляторе, как написано в ТЗ;
-   - `android.package` сейчас `com.anonymous.finix` — задать до первого релиза.
+   - `android.package` и `ios.bundleIdentifier` — `io.github.fixfrice.fnix`, debug-сборка — `io.github.fixfrice.fnix.dev`.
 
 ## Решения и что сделано в Этапе 0 (ветка chore/foundation)
 

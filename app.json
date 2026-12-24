@@ -1,13 +1,14 @@
 {
   "expo": {
-    "name": "finix",
+    "name": "Fnix",
     "slug": "finix",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "io.github.fixfrice.fnix"
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +18,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.finix"
+      "package": "io.github.fixfrice.fnix"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -27,7 +28,8 @@
       "expo-localization",
       "expo-sharing",
       "@react-native-community/datetimepicker",
-      "./plugins/withReleaseSigning"
+      "./plugins/withReleaseSigning",
+      "./plugins/withDevVariant"
     ]
   }
 }
