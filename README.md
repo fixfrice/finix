@@ -39,6 +39,9 @@ npm run android     # собирает dev build и ставит его на т�
 npm start           # Metro, если dev build уже установлен
 ```
 
+Dev build ставится отдельным приложением «Fnix Dev» (`io.github.fixfrice.fnix.dev`) и не мешает
+release-версии «Fnix» (`io.github.fixfrice.fnix`): у каждой свои данные.
+
 Проверки (их же запускает CI):
 
 ```sh
