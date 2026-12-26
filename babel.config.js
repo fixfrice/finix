@@ -6,7 +6,7 @@ module.exports = function (api) {
       'nativewind/babel',
     ],
     plugins: [
-      ['inline-import', { extensions: ['.sql'] }],
+      ['inline-import', { extensions: ['.sql', '.gs'] }],
       // Required by victory-native (uses Reanimated SharedValues internally). Must be last.
       'react-native-reanimated/plugin',
     ],

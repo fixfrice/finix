@@ -36,8 +36,9 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
       <Text className="mt-2 self-start text-base font-semibold text-gray-900">
         {t('settings.categoriesSection')}
       </Text>
-      <View className="w-full">
+      <View className="w-full gap-3">
         <Button title={t('settings.manageCategories')} onPress={() => navigation.navigate('Categories')} />
+        <Button title={t('sheets.title')} onPress={() => navigation.navigate('SheetsSync')} />
       </View>
 
       <Text className="mt-4 self-start text-base font-semibold text-gray-900">

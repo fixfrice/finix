@@ -21,6 +21,7 @@ import DepositDetailScreen from '../features/deposits/screens/DepositDetailScree
 import BudgetOverviewScreen from '../features/budgets/screens/BudgetOverviewScreen';
 import BudgetCategoryFormScreen from '../features/budgets/screens/BudgetCategoryFormScreen';
 import SettingsScreen from '../features/settings/screens/SettingsScreen';
+import SheetsSyncScreen from '../features/sheets/screens/SheetsSyncScreen';
 import CategoriesListScreen from '../features/categories/screens/CategoriesListScreen';
 import CategoryFormScreen from '../features/categories/screens/CategoryFormScreen';
 
@@ -90,6 +91,7 @@ function SettingsStackNavigator() {
   return (
     <SettingsStack.Navigator>
       <SettingsStack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />
+      <SettingsStack.Screen name="SheetsSync" component={SheetsSyncScreen} options={{ title: t('sheets.title') }} />
       <SettingsStack.Screen
         name="Categories"
         component={CategoriesListScreen}

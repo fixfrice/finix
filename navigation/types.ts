@@ -33,6 +33,7 @@ export type BudgetsStackParamList = {
 
 export type SettingsStackParamList = {
   Settings: undefined;
+  SheetsSync: undefined;
   Categories: undefined;
   CategoryForm: { id?: number } | undefined;
 };
