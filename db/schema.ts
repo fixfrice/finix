@@ -80,6 +80,17 @@ export const depositRates = sqliteTable('deposit_rates', {
   check('deposit_rates_annual_rate_bps_check', sql`${table.annualRateBps} >= 0`),
 ]);
 
+// One row: where the Google Sheets copy goes and how the last sync went.
+export const sheetsSettings = sqliteTable('sheets_settings', {
+  id: integer('id').primaryKey().default(1),
+  url: text('url').notNull().default(''),
+  secret: text('secret').notNull(),
+  syncedAt: text('synced_at'), // ISO timestamp
+  // Hash of the data last written to the sheet; NULL means the sheet's state is unknown.
+  syncedHash: text('synced_hash'),
+  lastError: text('last_error'),
+}, (table) => [check('sheets_settings_single_row_check', sql`${table.id} = 1`)]);
+
 // The view's DDL lives in a raw-SQL migration (CASE-based aggregation isn't
 // something the query builder should express for a view definition).
 // `.existing()` tells drizzle-kit not to try to manage/push this view itself —

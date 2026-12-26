@@ -13,6 +13,7 @@ describe('schema objects', () => {
       'categories',
       'deposit_rates',
       'deposit_terms',
+      'sheets_settings',
       'transactions',
     ]);
   });
