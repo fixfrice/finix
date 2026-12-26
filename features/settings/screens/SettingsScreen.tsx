@@ -15,6 +15,7 @@ import { exportBackup, importBackup } from '../../backup/backup';
 import { describeViolations } from '../../../db/pragmas';
 import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
 import { catchUpInterest, refreshDepositViolations } from '../../deposits/catchUp';
+import { syncEverything } from '../../sheets/sync';
 import { formatMoney } from '../../../lib/money';
 import type { SettingsStackScreenProps } from '../../../navigation/types';
 
@@ -63,6 +64,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
             const result = await importBackup();
             // The restore paused the catch-up; run it on whichever data is now live.
             catchUpInterest();
+            void syncEverything();
             if (result.success) {
               setStatus(t('settings.importOk'));
               setViolations(result.violations);
@@ -133,6 +135,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
                 setStatus('Round-trip test: starting…');
                 const result = await verifyBackupRoundTrip();
                 catchUpInterest();
+                void syncEverything();
                 setStatus(result.pass ? 'Round-trip test: PASS' : 'Round-trip test: FAIL');
 
                 const fmt = (s: typeof result.inserted) =>

@@ -62,7 +62,8 @@ recoverFromInterruptedImport();
 
 function openLiveDatabase() {
   // Must run before any other statement, on every launch.
-  const instance = openDatabaseSync(DB_NAME);
+  // The change listener tells the Google Sheets sync about every write.
+  const instance = openDatabaseSync(DB_NAME, { enableChangeListener: true });
   applyPragmas((statement) => instance.execSync(statement));
   return instance;
 }
