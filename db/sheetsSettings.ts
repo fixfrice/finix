@@ -10,7 +10,9 @@ export function readSheetsSettings(db: Db): SheetsSettings | undefined {
 
 /** The settings row, created with a random key the first time the user opens the screen. */
 export function ensureSheetsSettings(db: Db): SheetsSettings {
-  db.insert(sheetsSettings).values({ secret: sql`lower(hex(randomblob(16)))` }).onConflictDoNothing().run();
+  const existing = readSheetsSettings(db);
+  if (existing) return existing;
+  db.insert(sheetsSettings).values({ secret: sql`lower(hex(randomblob(16)))` }).run();
   return readSheetsSettings(db)!;
 }
 
