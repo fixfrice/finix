@@ -3,7 +3,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getDepositDetails, getDepositYields, type DepositYield } from '../../../db/queries';
+import { getDepositDetails, getDepositYields, getUpcomingEnds, type DepositYield } from '../../../db/queries';
 import { setDepositDayCount, setDepositRate } from '../../../db/writes';
 import { formatMoney, formatRate } from '../../../lib/money';
 import DateField from '../../../shared/components/DateField';
@@ -15,7 +15,9 @@ import AccountLayout from '../../accounts/components/AccountLayout';
 import ActionButtons from '../../accounts/components/ActionButtons';
 import { InfoButton, InfoCard, InfoRow } from '../../accounts/components/InfoCard';
 import DayCountField from '../components/DayCountField';
+import EndBanner from '../components/EndBanner';
 import YieldCard from '../components/YieldCard';
+import type { DepositEnd } from '../reminders';
 import { nextRenewal } from '../schedule';
 import { parseRate, withdrawalMode } from '../termsForm';
 
@@ -27,6 +29,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
   const { accountId } = route.params;
   const [details, setDetails] = useState<Details | null>(null);
   const [yields, setYields] = useState<DepositYield[]>([]);
+  const [end, setEnd] = useState<DepositEnd | null>(null);
   const [rateText, setRateText] = useState('');
   const [rateFrom, setRateFrom] = useState(currentDate());
   const [error, setError] = useState<ReportedError | null>(null);
@@ -38,6 +41,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
     if (loaded && loaded.account.type !== 'deposit') navigation.replace('AccountDetail', { accountId });
     else {
       setYields(await getDepositYields(getDb(), loaded?.balance ?? 0, currentDate()));
+      setEnd((await getUpcomingEnds(getDb(), currentDate())).find((e) => e.accountId === accountId) ?? null);
       setDetails(loaded);
     }
   }, [accountId, navigation]);
@@ -156,20 +160,23 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
       balance={details.balance}
       onOpenTransaction={(id) => navigation.navigate('TransactionForm', { id })}
       actions={
-        <ActionButtons
-          actions={[
-            {
-              icon: 'add',
-              label: t('accounts.topUp'),
-              onPress: () => navigation.navigate('TransactionWizard', { type: 'transfer', toAccountId: accountId }),
-            },
-            {
-              icon: 'arrow-up',
-              label: t('accounts.withdraw'),
-              onPress: () => navigation.navigate('TransactionWizard', { type: 'transfer', accountId }),
-            },
-          ]}
-        />
+        <>
+          {end ? <EndBanner end={end} /> : null}
+          <ActionButtons
+            actions={[
+              {
+                icon: 'add',
+                label: t('accounts.topUp'),
+                onPress: () => navigation.navigate('TransactionWizard', { type: 'transfer', toAccountId: accountId }),
+              },
+              {
+                icon: 'arrow-up',
+                label: t('accounts.withdraw'),
+                onPress: () => navigation.navigate('TransactionWizard', { type: 'transfer', accountId }),
+              },
+            ]}
+          />
+        </>
       }
       info={
         <>

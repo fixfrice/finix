@@ -4,13 +4,15 @@ import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getAccountsWithBalances, getCushion, getDepositTerms, type Cushion, type Terms } from '../../../db/queries';
+import { getAccountsWithBalances, getCushion, getDepositTerms, getUpcomingEnds, type Cushion, type Terms } from '../../../db/queries';
 import Money from '../../../shared/components/Money';
 import { currentDate, formatFullDate } from '../../../shared/store/monthUtils';
 import { useUndoStore } from '../../../shared/store/useUndoStore';
 import { palette } from '../../../shared/theme/colors';
 import { nextRenewal } from '../../deposits/schedule';
 import CushionCard from '../../deposits/components/CushionCard';
+import EndBanner from '../../deposits/components/EndBanner';
+import type { DepositEnd } from '../../deposits/reminders';
 import AccountRow from '../components/AccountRow';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
@@ -21,14 +23,22 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [terms, setTerms] = useState(new Map<number, Terms>());
 
+  const [ends, setEnds] = useState<DepositEnd[]>([]);
   const [cushion, setCushion] = useState<Cushion | null>(null);
 
   const undone = useUndoStore((s) => s.undone);
   const load = useCallback(async () => {
     const db = getDb();
-    const [rows, depositTerms, plan] = await Promise.all([getAccountsWithBalances(db), getDepositTerms(db), getCushion(db, currentDate())]);
+    const today = currentDate();
+    const [rows, depositTerms, upcoming, plan] = await Promise.all([
+      getAccountsWithBalances(db),
+      getDepositTerms(db),
+      getUpcomingEnds(db, today),
+      getCushion(db, today),
+    ]);
     setAccounts(rows);
     setTerms(depositTerms);
+    setEnds(upcoming);
     setCushion(plan);
   }, []);
 
@@ -76,6 +86,14 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
           adjustsFontSizeToFit
         />
       </View>
+
+      {ends.length > 0 ? (
+        <View className="gap-2 px-4">
+          {ends.map((end) => (
+            <EndBanner key={end.accountId} end={end} onPress={() => navigation.navigate('DepositDetail', { accountId: end.accountId })} />
+          ))}
+        </View>
+      ) : null}
 
       {groups.map((group) => (
         <View key={group.title} className="bg-white pb-1 pt-4">

@@ -22,6 +22,7 @@ import type { DateRange } from '../shared/store/period';
 import { readSavingsSettings } from './savingsSettings';
 import { cushionPlan, liquidAmount, type CushionPlan } from '../features/deposits/cushion';
 import { costKey, forecastToYearEnd, nextAccrual, rateOn, recentTopUps, type Movement } from '../features/deposits/interest';
+import { upcomingEnds, type DepositEnd } from '../features/deposits/reminders';
 import { yieldComparison } from '../features/deposits/yield';
 
 type Source = (typeof transactions.$inferSelect)['source'];
@@ -456,22 +457,32 @@ export async function getDepositTerms(db: Db): Promise<Map<number, Terms>> {
   return new Map(db.select().from(depositTerms).all().map((t) => [t.accountId, t]));
 }
 
-export type DepositYield = Awaited<ReturnType<typeof getDepositYields>>[number];
-
-/** Live deposits that earn today, on the same `balance`, the best rate first. */
-export async function getDepositYields(db: Db, balance: number, today: string) {
-  const rates = db.select().from(depositRates).all();
-  const deposits = db
+/** Deposits with terms that are not archived. */
+export async function getLiveDeposits(db: Db) {
+  return db
     .select({ name: accounts.name, terms: depositTerms })
     .from(depositTerms)
     .innerJoin(accounts, eq(accounts.id, depositTerms.accountId))
     .where(and(eq(accounts.type, 'deposit'), eq(accounts.isArchived, false)))
     .all()
-    .flatMap(({ name, terms }) => {
-      const annualRateBps = rateOn(rates.filter((r) => r.accountId === terms.accountId), today);
-      if (annualRateBps == null || (terms.maturesAt != null && today >= terms.maturesAt)) return [];
-      return [{ ...terms, name, annualRateBps }];
-    });
+    .map(({ name, terms }) => ({ ...terms, name }));
+}
+
+/** Renewals and ends close enough for a banner, by the user's setting. */
+export async function getUpcomingEnds(db: Db, today: string): Promise<DepositEnd[]> {
+  return upcomingEnds(await getLiveDeposits(db), today, readSavingsSettings(db).remindDaysBefore);
+}
+
+export type DepositYield = Awaited<ReturnType<typeof getDepositYields>>[number];
+
+/** Live deposits that earn today, on the same `balance`, the best rate first. */
+export async function getDepositYields(db: Db, balance: number, today: string) {
+  const rates = db.select().from(depositRates).all();
+  const deposits = (await getLiveDeposits(db)).flatMap((deposit) => {
+    const annualRateBps = rateOn(rates.filter((r) => r.accountId === deposit.accountId), today);
+    if (annualRateBps == null || (deposit.maturesAt != null && today >= deposit.maturesAt)) return [];
+    return [{ ...deposit, annualRateBps }];
+  });
   return yieldComparison(deposits, balance);
 }
 
