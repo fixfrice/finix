@@ -193,7 +193,7 @@ Jest работает в Node без SQLite, поэтому раньше тес�
 - `recurring_payments`: recurring_id FK, month (`'YYYY-MM'`), transaction_id FK `ON DELETE CASCADE`, unique (recurring_id, month).
 - Чистые функции:
   - `dueDate(day, month)` — если в месяце нет такого дня (31-е в феврале), срок — последний день месяца.
-  - `obligationStatus(template, payment, today)` — оплачено / к оплате / просрочено.
+  - `obligationStatus(due, isPaid, today)` — оплачено / к оплате / просрочено (со дня после срока).
 - `monthlyObligations(db)` — сумма активных шаблонов; её берёт Этап 7.
 
 ### Экраны
