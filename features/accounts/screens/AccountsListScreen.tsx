@@ -4,11 +4,12 @@ import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getAccountsWithBalances, getDepositMaturities } from '../../../db/queries';
+import { getAccountsWithBalances, getDepositTerms, type Terms } from '../../../db/queries';
 import Money from '../../../shared/components/Money';
-import { formatFullDate } from '../../../shared/store/monthUtils';
+import { currentDate, formatFullDate } from '../../../shared/store/monthUtils';
 import { useUndoStore } from '../../../shared/store/useUndoStore';
 import { palette } from '../../../shared/theme/colors';
+import { nextRenewal } from '../../deposits/schedule';
 import AccountRow from '../components/AccountRow';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
@@ -17,13 +18,13 @@ type Account = Awaited<ReturnType<typeof getAccountsWithBalances>>[number];
 export default function AccountsListScreen({ navigation }: AccountsStackScreenProps<'AccountsList'>) {
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [maturities, setMaturities] = useState(new Map<number, string | null>());
+  const [terms, setTerms] = useState(new Map<number, Terms>());
 
   const undone = useUndoStore((s) => s.undone);
   const load = useCallback(async () => {
-    const [rows, dates] = await Promise.all([getAccountsWithBalances(getDb()), getDepositMaturities(getDb())]);
+    const [rows, depositTerms] = await Promise.all([getAccountsWithBalances(getDb()), getDepositTerms(getDb())]);
     setAccounts(rows);
-    setMaturities(dates);
+    setTerms(depositTerms);
   }, []);
 
   useFocusEffect(
@@ -35,8 +36,10 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
   const subtitleOf = (account: Account) => {
     if (account.type === 'cash') return t('accounts.typeCash');
     if (account.type === 'card') return account.cardLast4 ? `*${account.cardLast4}` : t('accounts.typeCard');
-    const maturesAt = maturities.get(account.id);
-    if (maturesAt === undefined) return t('deposits.noTermsShort');
+    const deposit = terms.get(account.id);
+    if (!deposit) return t('deposits.noTermsShort');
+    const { autoRenew, maturesAt } = deposit;
+    if (autoRenew) return t('deposits.renewsShort', { date: formatFullDate(nextRenewal(deposit, currentDate())!) });
     return maturesAt ? t('deposits.until', { date: formatFullDate(maturesAt) }) : t('deposits.noMaturity');
   };
 

@@ -15,7 +15,8 @@ import AccountLayout from '../../accounts/components/AccountLayout';
 import ActionButtons from '../../accounts/components/ActionButtons';
 import { InfoButton, InfoCard, InfoRow } from '../../accounts/components/InfoCard';
 import DayCountField from '../components/DayCountField';
-import { parseRate } from '../termsForm';
+import { nextRenewal } from '../schedule';
+import { parseRate, withdrawalMode } from '../termsForm';
 
 type Details = NonNullable<Awaited<ReturnType<typeof getDepositDetails>>>;
 type ReportedError = { on: 'dayCount' | 'rate'; text: string };
@@ -64,11 +65,16 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
   const { account, terms, rates, nextAccrual } = details;
   const errorOn = (on: ReportedError['on']) => (error?.on === on ? <Text className="text-red-600">{error.text}</Text> : null);
 
+  const renewal = terms?.autoRenew ? nextRenewal(terms, currentDate()) : null;
+
   const termsInfo = terms ? (
     <>
       <InfoCard title={t('deposits.interest')}>
         <InfoRow label={t('deposits.currentRate')} value={details.currentRateBps != null ? formatRate(details.currentRateBps) : '—'} />
         <InfoRow label={t('deposits.accruedTotal')} value={formatMoney(details.accruedTotal)} />
+        {details.interestLostTotal > 0 ? (
+          <InfoRow label={t('deposits.interestLostTotal')} value={formatMoney(details.interestLostTotal)} />
+        ) : null}
         {nextAccrual ? (
           <InfoRow label={`${t('deposits.nextAccrual')}, ${formatFullDate(nextAccrual.date)}`} value={formatMoney(nextAccrual.amount)} />
         ) : null}
@@ -77,13 +83,27 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
 
       <InfoCard title={t('deposits.terms')}>
         <InfoRow label={t('deposits.openedAt')} value={formatFullDate(terms.openedAt)} />
-        <InfoRow label={t('deposits.maturesAt')} value={terms.maturesAt ? formatFullDate(terms.maturesAt) : t('deposits.noMaturity')} />
+        {terms.termMonths != null ? (
+          <InfoRow label={t('deposits.termMonths')} value={t('deposits.termValue', { months: terms.termMonths })} />
+        ) : null}
+        {renewal ? (
+          <InfoRow label={t('deposits.renewsOn')} value={formatFullDate(renewal)} />
+        ) : (
+          <InfoRow label={t('deposits.maturesAt')} value={terms.maturesAt ? formatFullDate(terms.maturesAt) : t('deposits.noMaturity')} />
+        )}
         <InfoRow
           label={t('deposits.capitalization')}
           value={t(terms.capitalization === 'monthly' ? 'deposits.capitalizationMonthly' : 'deposits.capitalizationNone')}
         />
         <InfoRow label={t('deposits.accrualDay')} value={String(terms.accrualDay)} />
-        <InfoRow label={t('deposits.canWithdraw')} value={t(terms.canWithdraw ? 'common.yes' : 'common.no')} />
+        <InfoRow label={t('deposits.withdrawal')} value={t(`deposits.withdrawalModes.${withdrawalMode(terms)}`)} />
+        {terms.withdrawFeeBps > 0 ? (
+          <InfoRow
+            label={t('deposits.fee')}
+            value={t('deposits.feeValue', { rate: formatRate(terms.withdrawFeeBps), days: terms.feeFreeDays })}
+          />
+        ) : null}
+        {terms.minOpeningAmount != null ? <InfoRow label={t('deposits.minOpening')} value={formatMoney(terms.minOpeningAmount)} /> : null}
         {terms.minBalance != null ? <InfoRow label={t('deposits.minBalance')} value={formatMoney(terms.minBalance)} /> : null}
         <View className="gap-1">
           <Text className="text-sm text-gray-500">{t('deposits.dayCount')}</Text>
@@ -96,6 +116,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
           <Text className="text-xs text-gray-400">{t('deposits.dayCountChangeHint')}</Text>
         </View>
         {errorOn('dayCount')}
+        <InfoButton label={t('deposits.editTerms')} onPress={() => navigation.navigate('DepositForm', { accountId })} />
       </InfoCard>
 
       <InfoCard title={t('deposits.rates')}>

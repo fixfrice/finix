@@ -10,7 +10,7 @@ import {
   InsufficientFundsError,
   type DepositTermsInput,
 } from '../writes';
-import { getAccountsWithBalances, getDepositDetails, getDepositMaturities } from '../queries';
+import { getAccountsWithBalances, getDepositDetails, getDepositTerms } from '../queries';
 import { accrueDeposits } from '../interest';
 import type { Db } from '../types';
 
@@ -241,13 +241,14 @@ describe('day count', () => {
 });
 
 describe('deposit queries', () => {
-  it('maps deposits with terms to their maturity', async () => {
+  it('maps deposits to their terms, leaving out those without', async () => {
     const { db } = await setup();
     const open = await createDeposit(db, { ...terms, name: 'Open' }, TODAY);
     const dated = await createDeposit(db, { ...terms, name: 'Dated', maturesAt: '2026-03-14' }, TODAY);
     db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).run();
 
-    expect(await getDepositMaturities(db)).toEqual(new Map([[open, null], [dated, '2026-03-14']]));
+    const byId = await getDepositTerms(db);
+    expect([...byId].map(([id, t]) => [id, t.maturesAt])).toEqual([[open, null], [dated, '2026-03-14']]);
   });
 
   it('details the balance, interest accrued in total and a forecast', async () => {

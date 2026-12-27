@@ -418,7 +418,7 @@ export async function getAccountTransactions(db: Db, accountId: number, { start,
     .orderBy(desc(transactions.date), desc(transactions.id));
 }
 
-type Terms = typeof depositTerms.$inferSelect;
+export type Terms = typeof depositTerms.$inferSelect;
 type Row = typeof transactions.$inferSelect;
 
 /** Everything the deposit's plan is computed from; the opening balance counts from openedAt. */
@@ -447,10 +447,9 @@ export function depositHistory(db: Db, terms: Terms) {
   return { terms, rates, movements, existing };
 }
 
-/** When each deposit with terms ends; null is open-ended. */
-export async function getDepositMaturities(db: Db): Promise<Map<number, string | null>> {
-  const terms = db.select({ accountId: depositTerms.accountId, maturesAt: depositTerms.maturesAt }).from(depositTerms).all();
-  return new Map(terms.map((t) => [t.accountId, t.maturesAt]));
+/** Terms by deposit; a deposit without them is missing. */
+export async function getDepositTerms(db: Db): Promise<Map<number, Terms>> {
+  return new Map(db.select().from(depositTerms).all().map((t) => [t.accountId, t]));
 }
 
 function projections(db: Db, terms: Terms, today: string) {
