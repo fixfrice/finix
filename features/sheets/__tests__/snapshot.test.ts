@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import { createTestDb } from '../../../db/__tests__/helpers/testDb';
 import { accounts, budgets, categories, transactions } from '../../../db/schema';
 import type { Db } from '../../../db/types';
-import { buildSheets, hashText } from '../snapshot';
+import { hashText } from '../../../lib/hash';
+import { buildSheets } from '../snapshot';
 
 function seed(db: Db) {
   db.insert(accounts)

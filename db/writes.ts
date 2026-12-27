@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from './types';
 import {
   accounts,
@@ -10,6 +10,8 @@ import {
   depositRates,
   recurringExpenses,
   recurringPayments,
+  importBatches,
+  merchantRules,
 } from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
@@ -462,6 +464,107 @@ export async function payRecurring(db: Db, recurringId: number, month: string, t
 export async function unpayRecurring(db: Db, recurringId: number, month: string, today: string): Promise<void> {
   const paid = paymentOf(db, recurringId, month);
   if (paid) await deleteTransaction(db, paid.transactionId, today);
+}
+
+export type SaveImportInput = {
+  accountId: number;
+  fileName: string;
+  period: { start: string; end: string };
+  rows: (Required<Omit<NewTransactionInput, 'isUnplanned'>> & {
+    importHash: string;
+    /** The template's month this expense pays. */
+    obligation: { recurringId: number; month: string } | null;
+  })[];
+  /** Transactions already in Fnix that statement rows turned out to be. */
+  recognized: { transactionId: number; importHash: string }[];
+  rules: Omit<typeof merchantRules.$inferInsert, 'id' | 'updatedAt'>[];
+};
+
+const effectOf = (t: Pick<NewTransactionInput, 'type' | 'amount' | 'accountId' | 'toAccountId'>): TransactionEffectInput => ({
+  type: t.type,
+  amount: t.amount,
+  accountId: t.accountId,
+  toAccountId: t.toAccountId ?? null,
+});
+
+/** How many writes at once move each account; `sign` is -1 when they are taken back. */
+function combinedTouches(effects: TransactionEffectInput[], sign: 1 | -1): Touch[] {
+  const touches = new Map<number, Touch>();
+  for (const effect of effects) {
+    for (const accountId of touchedAccountIds(effect)) {
+      const moved = signedEffectOnAccount(effect, accountId);
+      const touch = touches.get(accountId) ?? { accountId, netEffect: 0, withdraws: false };
+      touch.netEffect += sign * moved;
+      touch.withdraws ||= sign === 1 && moved < 0;
+      touches.set(accountId, touch);
+    }
+  }
+  return [...touches.values()];
+}
+
+/**
+ * Writes a statement in one transaction and returns the batch's id. Deposits are checked once, by
+ * the result of the whole statement: its rows are facts, and their order within a day is unknown.
+ */
+export async function saveImport(db: Db, input: SaveImportInput, today: string): Promise<number> {
+  return db.transaction((tx) => {
+    const importBatchId = tx
+      .insert(importBatches)
+      .values({
+        accountId: input.accountId,
+        fileName: input.fileName,
+        periodStart: input.period.start,
+        periodEnd: input.period.end,
+        rowCount: input.rows.length,
+      })
+      .returning({ id: importBatches.id })
+      .get().id;
+
+    guardedWrite(tx, today, combinedTouches(input.rows.map(effectOf), 1), () => {
+      for (const { obligation, ...row } of input.rows) {
+        assertDistinctTransferAccounts(row);
+        const { id } = tx
+          .insert(transactions)
+          .values({ ...row, source: 'import', importBatchId })
+          .returning({ id: transactions.id })
+          .get();
+        // A month paid in the meantime keeps its payment; this stays an ordinary expense.
+        if (obligation) tx.insert(recurringPayments).values({ ...obligation, transactionId: id }).onConflictDoNothing().run();
+      }
+    });
+
+    for (const { transactionId, importHash } of input.recognized) {
+      // A transfer known from the other account's statement keeps that statement's mark.
+      tx.update(transactions)
+        .set({ importHash, importBatchId })
+        .where(and(eq(transactions.id, transactionId), isNull(transactions.importHash)))
+        .run();
+    }
+    for (const rule of input.rules) {
+      tx.insert(merchantRules)
+        .values(rule)
+        .onConflictDoUpdate({
+          target: [merchantRules.merchantKey, merchantRules.direction],
+          set: { type: rule.type, categoryId: rule.categoryId, toAccountId: rule.toAccountId, updatedAt: sql`(datetime('now'))` },
+        })
+        .run();
+    }
+    return importBatchId;
+  });
+}
+
+/** Deletes what the import created and only unmarks what it recognised. Merchant rules stay. */
+export async function undoImport(db: Db, batchId: number, today: string): Promise<void> {
+  db.transaction((tx) => {
+    const created = and(eq(transactions.importBatchId, batchId), eq(transactions.source, 'import'));
+    const rows = tx.select().from(transactions).where(created).all();
+    guardedWrite(tx, today, combinedTouches(rows.map(effectOf), -1), () => tx.delete(transactions).where(created).run());
+    tx.update(transactions)
+      .set({ importBatchId: null, importHash: null })
+      .where(eq(transactions.importBatchId, batchId))
+      .run();
+    tx.delete(importBatches).where(eq(importBatches.id, batchId)).run();
+  });
 }
 
 export type DepositTermsInput = {

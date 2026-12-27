@@ -1,4 +1,4 @@
-import { eq, and, or, ne, gte, inArray, isNotNull, notInArray, sql, desc } from 'drizzle-orm';
+import { eq, and, or, ne, gte, inArray, isNotNull, lte, notInArray, sql, desc } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from './types';
 import {
@@ -11,8 +11,12 @@ import {
   depositRates,
   recurringExpenses,
   recurringPayments,
+  importBatches,
+  merchantRules,
 } from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
+import type { ImportContext, Target } from '../features/import/plan';
+import { shiftDays, shiftMonth } from '../shared/store/monthUtils';
 import { forecastToYearEnd, nextAccrual, rateOn, type BalanceEvent } from '../features/deposits/interest';
 
 export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
@@ -237,6 +241,7 @@ export type Obligation = {
   name: string;
   amount: number;
   dayOfMonth: number;
+  categoryId: number;
   icon: string | null;
   color: string | null;
   /** What the month's payment really came to; null while unpaid. */
@@ -254,6 +259,7 @@ export async function getObligations(db: Db, month: string): Promise<Obligation[
       name: recurringExpenses.name,
       amount: recurringExpenses.amount,
       dayOfMonth: recurringExpenses.dayOfMonth,
+      categoryId: recurringExpenses.categoryId,
       icon: categories.icon,
       color: categories.color,
       paidAmount: transactions.amount,
@@ -286,6 +292,83 @@ export async function monthlyObligations(db: Db): Promise<number> {
     .where(eq(recurringExpenses.isArchived, false))
     .get();
   return row?.total ?? 0;
+}
+
+type TargetColumns = { type: 'income' | 'expense' | 'transfer'; categoryId: number | null };
+
+const toTarget = ({ type, categoryId }: TargetColumns, otherAccountId: number | null): Target | null => {
+  if (type === 'transfer') return otherAccountId == null ? null : { type, accountId: otherAccountId };
+  return categoryId == null ? null : { type, categoryId };
+};
+
+/** What the import of a statement of `accountId` has to know; `plan.ts` decides on it. */
+export async function getImportContext(
+  db: Db,
+  accountId: number,
+  period: { start: string; end: string }
+): Promise<ImportContext> {
+  const touching = or(eq(transactions.accountId, accountId), eq(transactions.toAccountId, accountId));
+  const rows = db
+    .select({ tx: transactions, batchAccountId: importBatches.accountId })
+    .from(transactions)
+    .leftJoin(importBatches, eq(importBatches.id, transactions.importBatchId))
+    .where(and(touching, ne(transactions.source, 'interest')))
+    .all();
+  const targetOf = (tx: typeof transactions.$inferSelect) =>
+    toTarget(tx, tx.accountId === accountId ? tx.toAccountId : tx.accountId);
+
+  const imported: ImportContext['imported'] = new Map();
+  const candidates: ImportContext['candidates'] = [];
+  const [from, to] = [shiftDays(period.start, -1), shiftDays(period.end, 1)];
+  for (const { tx, batchAccountId } of rows) {
+    if (tx.importHash != null && batchAccountId === accountId) {
+      imported.set(tx.importHash, targetOf(tx));
+    } else if (tx.date >= from && tx.date <= to) {
+      // Entered by hand, or a transfer the other account's statement brought.
+      candidates.push({ id: tx.id, date: tx.date, effect: signedEffectOnAccount(tx, accountId), target: targetOf(tx) });
+    }
+  }
+
+  const rules = db
+    .select({ rule: merchantRules })
+    .from(merchantRules)
+    .leftJoin(categories, eq(categories.id, merchantRules.categoryId))
+    .leftJoin(accounts, eq(accounts.id, merchantRules.toAccountId))
+    // Archived targets are no longer offered, so the rule asks again.
+    .where(or(eq(categories.isArchived, false), eq(accounts.isArchived, false)))
+    .all()
+    .flatMap(({ rule }) => {
+      const target = toTarget(rule, rule.toAccountId);
+      const isSelf = target?.type === 'transfer' && target.accountId === accountId;
+      return target && !isSelf ? [[`${rule.direction}:${rule.merchantKey}`, target] as const] : [];
+    });
+
+  const unpaid: ImportContext['unpaid'] = [];
+  for (let month = period.start.slice(0, 7); month <= period.end.slice(0, 7); month = shiftMonth(month, 1)) {
+    for (const o of await getObligations(db, month)) {
+      if (o.paidAmount == null) unpaid.push({ recurringId: o.id, name: o.name, month, amount: o.amount, categoryId: o.categoryId });
+    }
+  }
+  return { imported, candidates, rules: new Map(rules), unpaid };
+}
+
+/** The account's balance at the end of `date`. */
+export async function getBalanceOn(db: Db, accountId: number, date: string): Promise<number> {
+  const opening = db.select({ value: accounts.openingBalance }).from(accounts).where(eq(accounts.id, accountId)).get()?.value ?? 0;
+  const rows = db
+    .select()
+    .from(transactions)
+    .where(and(or(eq(transactions.accountId, accountId), eq(transactions.toAccountId, accountId)), lte(transactions.date, date)))
+    .all();
+  return rows.reduce((sum, tx) => sum + signedEffectOnAccount(tx, accountId), opening);
+}
+
+export async function getImportBatches(db: Db) {
+  return db
+    .select({ batch: importBatches, accountName: accounts.name })
+    .from(importBatches)
+    .innerJoin(accounts, eq(accounts.id, importBatches.accountId))
+    .orderBy(desc(importBatches.id));
 }
 
 export type TransactionFilters = {

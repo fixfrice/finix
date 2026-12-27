@@ -3,7 +3,8 @@ import { readSheetsSettings, recordSynced, recordSyncError } from '../../db/shee
 import type { Db } from '../../db/types';
 import { postToSheet, SheetsError } from './client';
 import type { RunResult } from './scheduler';
-import { buildSheets, hashText } from './snapshot';
+import { hashText } from '../../lib/hash';
+import { buildSheets } from './snapshot';
 
 /**
  * Sends the current data if it differs from what the sheet already has. A restore replaces the
