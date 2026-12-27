@@ -80,6 +80,32 @@ export const depositRates = sqliteTable('deposit_rates', {
   check('deposit_rates_annual_rate_bps_check', sql`${table.annualRateBps} >= 0`),
 ]);
 
+// A payment that repeats every month; `amount` is what is expected, the transaction holds what was paid.
+export const recurringExpenses = sqliteTable('recurring_expenses', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  amount: integer('amount').notNull(),
+  dayOfMonth: integer('day_of_month').notNull(),
+  accountId: integer('account_id').notNull().references(() => accounts.id),
+  categoryId: integer('category_id').notNull().references(() => categories.id),
+  isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+}, (table) => [
+  check('recurring_expenses_amount_check', sql`${table.amount} > 0`),
+  check('recurring_expenses_day_of_month_check', sql`${table.dayOfMonth} BETWEEN 1 AND 31`),
+]);
+
+// Marks a month of a template as paid by an ordinary expense; deleting the expense takes the mark back.
+export const recurringPayments = sqliteTable('recurring_payments', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  recurringId: integer('recurring_id').notNull().references(() => recurringExpenses.id),
+  month: text('month').notNull(), // 'YYYY-MM' the payment is for; the transaction's date may be in another month
+  transactionId: integer('transaction_id').notNull().references(() => transactions.id, { onDelete: 'cascade' }),
+}, (table) => [
+  uniqueIndex('recurring_payments_recurring_month_unique').on(table.recurringId, table.month),
+  uniqueIndex('recurring_payments_transaction_unique').on(table.transactionId),
+]);
+
 // One row: where the Google Sheets copy goes and how the last sync went.
 export const sheetsSettings = sqliteTable('sheets_settings', {
   id: integer('id').primaryKey().default(1),
