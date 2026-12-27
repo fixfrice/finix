@@ -10,13 +10,17 @@ import { toMajorUnits, toMinorUnits } from '../../../lib/money';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
 import { selectDefaultAccount } from '../../transactions/accountSelection';
 import CategoryGrid from '../../transactions/components/CategoryGrid';
-import type { BudgetsStackScreenProps } from '../../../navigation/types';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { RecurringFormParams } from '../../../navigation/types';
+
+// Registered in the Budgets and Insights stacks; it only reads params and goes back.
+type Props = NativeStackScreenProps<{ RecurringForm: RecurringFormParams }, 'RecurringForm'>;
 
 const INPUT = 'h-16 rounded-2xl border-2 border-gray-100 bg-gray-50 px-4 text-center text-lg text-gray-900';
 
-export default function RecurringFormScreen({ route, navigation }: BudgetsStackScreenProps<'RecurringForm'>) {
+export default function RecurringFormScreen({ route, navigation }: Props) {
   const { t } = useTranslation();
-  const id = route.params?.id;
+  const { id, from } = route.params ?? {};
   const isEdit = id != null;
 
   const [amountText, setAmountText] = useState('');
@@ -47,19 +51,20 @@ export default function RecurringFormScreen({ route, navigation }: BudgetsStackS
       setAccounts(acc);
       setCategories(cat);
       const template = isEdit ? db.select().from(recurringExpenses).where(eq(recurringExpenses.id, id)).get() : undefined;
-      if (template) {
-        setAmountText(String(toMajorUnits(template.amount)).replace('.', ','));
-        setName(template.name);
-        setDayText(String(template.dayOfMonth));
-        setAccountId(template.accountId);
-        setCategoryId(template.categoryId);
-        setIsArchived(template.isArchived);
-      } else {
-        setAccountId(last.expense ?? selectDefaultAccount(acc));
+      const known = template ?? (from && { ...from, dayOfMonth: Number(from.date.slice(8)) });
+      if (known) {
+        setAmountText(String(toMajorUnits(known.amount)).replace('.', ','));
+        setName(known.name);
+        setDayText(String(known.dayOfMonth));
+        setCategoryId(known.categoryId);
       }
+      setIsArchived(template?.isArchived ?? false);
+      // A new template cannot take an archived account: it is not among the choices.
+      const fromAccountId = acc.find((a) => a.id === from?.accountId)?.id;
+      setAccountId(template?.accountId ?? fromAccountId ?? last.expense ?? selectDefaultAccount(acc));
       setLoading(false);
     })();
-  }, [id, isEdit]);
+  }, [id, isEdit, from]);
 
   const categoryOptions = categories.filter((c) => c.type === 'expense' && (!c.isArchived || c.id === categoryId));
 
@@ -98,7 +103,7 @@ export default function RecurringFormScreen({ route, navigation }: BudgetsStackS
     if (categoryId == null) return setError(t('transactions.categoryRequired'));
 
     const input = { name: name.trim(), amount, dayOfMonth, accountId, categoryId };
-    await write(() => (isEdit ? updateRecurring(getDb(), id, input) : createRecurring(getDb(), input)));
+    await write(() => (isEdit ? updateRecurring(getDb(), id, input) : createRecurring(getDb(), input, from?.transactionIds)));
   };
 
   if (loading) {

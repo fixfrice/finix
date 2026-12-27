@@ -8,6 +8,7 @@ import { palette } from '../shared/theme/colors';
 import type {
   AccountsStackParamList,
   BudgetsStackParamList,
+  InsightsStackParamList,
   RootTabParamList,
   SettingsStackParamList,
   TransactionsStackParamList,
@@ -24,6 +25,7 @@ import DepositDetailScreen from '../features/deposits/screens/DepositDetailScree
 import BudgetOverviewScreen from '../features/budgets/screens/BudgetOverviewScreen';
 import BudgetCategoryFormScreen from '../features/budgets/screens/BudgetCategoryFormScreen';
 import RecurringFormScreen from '../features/recurring/screens/RecurringFormScreen';
+import InsightsScreen from '../features/insights/screens/InsightsScreen';
 import SettingsScreen from '../features/settings/screens/SettingsScreen';
 import ImportScreen from '../features/import/screens/ImportScreen';
 import SheetsSyncScreen from '../features/sheets/screens/SheetsSyncScreen';
@@ -106,6 +108,21 @@ function BudgetsStackNavigator() {
   );
 }
 
+const InsightsStack = createNativeStackNavigator<InsightsStackParamList>();
+function InsightsStackNavigator() {
+  const { t } = useTranslation();
+  return (
+    <InsightsStack.Navigator>
+      <InsightsStack.Screen name="Insights" component={InsightsScreen} options={{ title: t('insights.title') }} />
+      <InsightsStack.Screen
+        name="RecurringForm"
+        component={RecurringFormScreen}
+        options={{ presentation: 'modal', title: t('recurring.add') }}
+      />
+    </InsightsStack.Navigator>
+  );
+}
+
 const SettingsStack = createNativeStackNavigator<SettingsStackParamList>();
 function SettingsStackNavigator() {
   const { t } = useTranslation();
@@ -168,7 +185,7 @@ export default function RootNavigator() {
           headerShown: false,
           tabBarActiveTintColor: palette.accent,
           tabBarInactiveTintColor: palette.textSecondary,
-          tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+          tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
           tabBarStyle: {
             backgroundColor: palette.background,
             borderTopWidth: 0,
@@ -225,6 +242,16 @@ export default function RootNavigator() {
             title: t('tabs.budgets'),
             tabBarIcon: ({ color, focused }) => (
               <TabIcon name={focused ? 'pie-chart' : 'pie-chart-outline'} color={color} focused={focused} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="InsightsTab"
+          component={InsightsStackNavigator}
+          options={{
+            title: t('tabs.insights'),
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon name={focused ? 'bulb' : 'bulb-outline'} color={color} focused={focused} />
             ),
           }}
         />
