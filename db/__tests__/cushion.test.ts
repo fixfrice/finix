@@ -65,7 +65,7 @@ describe('getDepositYields', () => {
     await updateAccount(db, archived, { isArchived: true }, TODAY);
 
     expect(await getDepositYields(db, 100_000_000, TODAY)).toMatchObject([
-      { accountId: id, annualRateBps: 1000, effectiveBps: effectiveRate(1000, 'monthly', 360) },
+      { accountId: id, annualRateBps: 1000, effectiveBps: effectiveRate(1000, 'monthly') },
     ]);
   });
 });

@@ -3,15 +3,16 @@ import { effectiveRate, expectedIncome, yieldComparison } from '../yield';
 const MILLION = 100_000_000;
 
 describe('effectiveRate', () => {
-  it('turns 16,67 % nominal with capitalization into about 18 %', () => {
-    expect(effectiveRate(1667, 'monthly', 365)).toBe(1800);
-    expect(effectiveRate(1667, 'monthly', 360)).toBe(1827);
+  it.each([
+    [1667, 1800],
+    [1840, 2000],
+  ])('matches the bank: %i bps nominal with capitalization is %i', (nominal, effective) => {
+    expect(effectiveRate(nominal, 'monthly')).toBe(effective);
   });
 
-  it('without capitalization is the nominal rate, more by 365/360 in a 360-day year', () => {
-    expect(effectiveRate(2000, 'none', 365)).toBe(2000);
-    expect(effectiveRate(1800, 'none', 360)).toBe(1825);
-    expect(effectiveRate(0, 'monthly', 360)).toBe(0);
+  it('is the nominal rate without capitalization', () => {
+    expect(effectiveRate(1667, 'none')).toBe(1667);
+    expect(effectiveRate(0, 'monthly')).toBe(0);
   });
 });
 
@@ -20,6 +21,10 @@ describe('expectedIncome', () => {
 
   it('3 months at 20 % bring 5 %', () => {
     expect(expectedIncome(terms, MILLION, 3)).toBe(5_000_000);
+  });
+
+  it('follows the accrual base: a 360-day year pays 365/360', () => {
+    expect(expectedIncome({ ...terms, annualRateBps: 1800, dayCount: 360 }, MILLION, 12)).toBe(18_250_000);
   });
 
   it('is nothing on a negative balance', () => {

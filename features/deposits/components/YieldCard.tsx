@@ -62,7 +62,7 @@ export default function YieldCard({ accountId, terms, balance, yields }: YieldCa
         />
       </View>
       {typeof rate === 'number' ? (
-        <InfoRow label={t('deposits.yield.effective')} value={formatRate(effectiveRate(rate, capitalization, dayCount))} />
+        <InfoRow label={t('deposits.yield.effective')} value={formatRate(effectiveRate(rate, capitalization))} />
       ) : null}
       {typeof rate === 'number' && months != null ? (
         <InfoRow
