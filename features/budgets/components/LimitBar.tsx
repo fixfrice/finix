@@ -8,7 +8,7 @@ export default function LimitBar({ spent, planned }: { spent: number; planned: n
     <View className="h-2.5 overflow-hidden rounded-full bg-gray-100">
       <View
         className={`h-2.5 rounded-full ${COLORS[limitState(spent, planned)]}`}
-        style={{ width: `${Math.min(spent / planned, 1) * 100}%` }}
+        style={{ width: `${Math.min(Math.max(spent / planned, 0), 1) * 100}%` }}
       />
     </View>
   );

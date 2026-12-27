@@ -41,6 +41,8 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   const [isUnplanned, setIsUnplanned] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [isAccrual, setIsAccrual] = useState(false);
+  // An expense with a negative amount, from a bank statement: the form shows and edits it without the sign.
+  const [isRefund, setIsRefund] = useState(false);
 
   const [accounts, setAccounts] = useState<Awaited<ReturnType<typeof getAccountsWithBalances>>>([]);
   const [categories, setCategories] = useState<Awaited<ReturnType<typeof getCategories>>>([]);
@@ -62,7 +64,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
       if (row) {
         const { tx, categoryType } = row;
         setType(tx.type);
-        setAmountText(String(toMajorUnits(tx.amount)).replace('.', ','));
+        setAmountText(String(toMajorUnits(Math.abs(tx.amount))).replace('.', ','));
         setDate(tx.date);
         setAccountId(tx.accountId);
         setToAccountId(tx.toAccountId);
@@ -70,6 +72,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         setNote(tx.note ?? '');
         setIsUnplanned(tx.isUnplanned);
         setIsAccrual(tx.source === 'interest');
+        setIsRefund(tx.amount < 0);
       }
       setLoading(false);
     })();
@@ -121,7 +124,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
     try {
       const input = {
         date,
-        amount,
+        amount: isRefund ? -amount : amount,
         type,
         accountId,
         toAccountId: type === 'transfer' ? toAccountId : null,
@@ -168,6 +171,8 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
     <ScrollView className="flex-1 bg-white" contentContainerClassName="gap-5 p-4">
       {isAccrual ? (
         <Text className="text-sm text-gray-500">{t('deposits.interestEditHint')}</Text>
+      ) : isRefund ? (
+        <Text className="text-sm text-gray-500">{t('transactions.refundHint')}</Text>
       ) : (
         <TransactionTypeSegmented value={type} onChange={setType} />
       )}
