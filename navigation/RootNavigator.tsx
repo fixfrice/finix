@@ -39,7 +39,7 @@ function TransactionsStackNavigator() {
       <TransactionsStack.Screen
         name="TransactionForm"
         component={TransactionFormScreen}
-        options={{ presentation: 'modal', title: t('transactions.add') }}
+        options={{ presentation: 'modal', title: t('transactions.edit') }}
       />
       <TransactionsStack.Screen
         name="TransactionWizard"
@@ -70,7 +70,7 @@ function AccountsStackNavigator() {
       <AccountsStack.Screen
         name="TransactionForm"
         component={TransactionFormScreen}
-        options={{ presentation: 'modal', title: t('transactions.add') }}
+        options={{ presentation: 'modal', title: t('transactions.edit') }}
       />
       <AccountsStack.Screen
         name="TransactionWizard"

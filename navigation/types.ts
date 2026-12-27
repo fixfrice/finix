@@ -7,10 +7,9 @@ import type { WizardPreset } from '../features/transactions/wizard';
 // likely be refined once the real forms (features/transactions, features/accounts, etc.) are
 // designed in detail. { id } present means "edit", absent/undefined means "add".
 
-// Add mode may be prefilled, e.g. a deposit's "Пополнить"/"Снять" opens a transfer with one side set.
-export type TransactionFormParams =
-  | { id?: number; type?: 'transfer'; accountId?: number; toAccountId?: number }
-  | undefined;
+// The form only edits; new transactions come from the wizard, which may be prefilled,
+// e.g. a deposit's "Пополнить"/"Снять" opens a transfer with one side set.
+export type TransactionFormParams = { id: number };
 
 export type TransactionWizardParams = WizardPreset | undefined;
 

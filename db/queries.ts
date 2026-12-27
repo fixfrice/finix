@@ -15,21 +15,6 @@ export async function getCategories(db: Db, opts?: { includeArchived?: boolean }
     .orderBy(categories.type, categories.sortOrder);
 }
 
-/**
- * Most recently used category for a given account + transaction type, derived from actual
- * transaction history rather than a separately stored preference -- the ledger already encodes
- * it. Used to pre-select the transaction form's category picker for repeat entries.
- */
-export async function getLastUsedCategoryId(db: Db, accountId: number, type: 'income' | 'expense'): Promise<number | null> {
-  const [row] = await db
-    .select({ categoryId: transactions.categoryId })
-    .from(transactions)
-    .where(and(eq(transactions.accountId, accountId), eq(transactions.type, type)))
-    .orderBy(desc(transactions.id))
-    .limit(1);
-  return row?.categoryId ?? null;
-}
-
 export type LastUsedAccounts = {
   expense: number | null;
   income: number | null;

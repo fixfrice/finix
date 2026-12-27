@@ -5,16 +5,14 @@ import { eq } from 'drizzle-orm';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { getDb } from '../../../db/client';
 import { transactions } from '../../../db/schema';
-import { getAccountsWithBalances, getCategories, getLastUsedCategoryId } from '../../../db/queries';
+import { getAccountsWithBalances, getCategories } from '../../../db/queries';
 import {
-  createTransaction,
   updateTransaction,
   deleteTransaction,
   createCategory,
 } from '../../../db/writes';
 import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
-import { selectDefaultAccount } from '../accountSelection';
 import { currentDate, fromIso, toIso } from '../../../shared/store/monthUtils';
 import TransactionTypeSegmented, { type TransactionType } from '../components/TransactionTypeSegmented';
 import NumericKeypad from '../components/NumericKeypad';
@@ -28,9 +26,8 @@ type Props = NativeStackScreenProps<{ TransactionForm: TransactionFormParams }, 
 
 export default function TransactionFormScreen({ route, navigation }: Props) {
   const { t } = useTranslation();
-  const id = route.params?.id;
+  const { id } = route.params;
   const errorText = (e: unknown) => writeErrorText(e, t) ?? String(e);
-  const isEdit = id != null;
 
   const [type, setType] = useState<TransactionType>('expense');
   const [amountText, setAmountText] = useState('');
@@ -41,7 +38,6 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [isUnplanned, setIsUnplanned] = useState(false);
-  const [showAccountChips, setShowAccountChips] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [isAccrual, setIsAccrual] = useState(false);
 
@@ -52,70 +48,29 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    navigation.setOptions({ title: isEdit ? t('transactions.edit') : t('transactions.add') });
-  }, [isEdit, navigation, t]);
-
-  useEffect(() => {
     (async () => {
       const [acc, cat] = await Promise.all([getAccountsWithBalances(getDb()), getCategories(getDb())]);
       setAccounts(acc);
       setCategories(cat);
 
-      if (isEdit) {
-        const db = getDb();
-        const [tx] = await db.select().from(transactions).where(eq(transactions.id, id!));
-        if (tx) {
-          setType(tx.type);
-          setAmountText(String(toMajorUnits(tx.amount)).replace('.', ','));
-          setDate(tx.date);
-          setAccountId(tx.accountId);
-          setToAccountId(tx.toAccountId);
-          setCategoryId(tx.categoryId);
-          setNote(tx.note ?? '');
-          setIsUnplanned(tx.isUnplanned);
-          setIsAccrual(tx.source === 'interest');
-        }
-        setShowAccountChips(true); // editing is deliberate -- always show the full picker
-      } else if (route.params?.type) {
-        setType(route.params.type);
-        setAccountId(route.params.accountId ?? null);
-        setToAccountId(route.params.toAccountId ?? null);
-      } else if (acc.length > 0) {
-        const defaultId = selectDefaultAccount(acc);
-        if (defaultId != null) {
-          setAccountId(defaultId);
-          setShowAccountChips(false);
-        } else {
-          setShowAccountChips(true);
-        }
+      const [tx] = await getDb().select().from(transactions).where(eq(transactions.id, id));
+      if (tx) {
+        setType(tx.type);
+        setAmountText(String(toMajorUnits(tx.amount)).replace('.', ','));
+        setDate(tx.date);
+        setAccountId(tx.accountId);
+        setToAccountId(tx.toAccountId);
+        setCategoryId(tx.categoryId);
+        setNote(tx.note ?? '');
+        setIsUnplanned(tx.isUnplanned);
+        setIsAccrual(tx.source === 'interest');
       }
       setLoading(false);
     })();
-  }, [id, isEdit]);
-
-  // Pre-select the most-recently-used category for this account+type combo (derived from
-  // transaction history, not a stored preference). Only for add mode -- editing loads the
-  // transaction's actual saved category above and shouldn't be second-guessed here. Re-runs
-  // only when account or type actually change, so a manual category pick in between sticks.
-  useEffect(() => {
-    if (isEdit || loading) return;
-    if (type === 'transfer' || accountId == null) {
-      setCategoryId(null);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const lastId = await getLastUsedCategoryId(getDb(), accountId, type);
-      if (!cancelled) setCategoryId(lastId);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [accountId, type, isEdit, loading]);
+  }, [id]);
 
   const categoryOptions = categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense'));
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }));
-  const selectedAccountName = accounts.find((a) => a.id === accountId)?.name ?? null;
 
   const handleCreateCategory = async (name: string): Promise<number> => {
     const created = await createCategory(getDb(), { name, type: type === 'income' ? 'income' : 'expense' });
@@ -166,11 +121,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         isUnplanned: type === 'expense' ? isUnplanned : false,
         note: note.trim() || null,
       };
-      if (isEdit) {
-        await updateTransaction(getDb(), id!, input, currentDate());
-      } else {
-        await createTransaction(getDb(), input, currentDate());
-      }
+      await updateTransaction(getDb(), id, input, currentDate());
       navigation.goBack();
     } catch (e) {
       setError(errorText(e));
@@ -187,7 +138,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         style: 'destructive',
         onPress: async () => {
           try {
-            await deleteTransaction(getDb(), id!, currentDate());
+            await deleteTransaction(getDb(), id, currentDate());
             navigation.goBack();
           } catch (e) {
             setError(errorText(e));
@@ -255,31 +206,22 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
             <>
               <View>
                 <Text className="mb-1 text-sm text-gray-500">{t('transactions.account')}</Text>
-                {showAccountChips ? (
-                  <View className="flex-row flex-wrap gap-2">
-                    {accounts.map((a) => {
-                      const active = a.id === accountId;
-                      return (
-                        <TouchableOpacity
-                          key={a.id}
-                          onPress={() => setAccountId(a.id)}
-                          className={`rounded-full px-3 py-1.5 ${active ? 'bg-blue-600' : 'bg-gray-100'}`}
-                        >
-                          <Text className={active ? 'text-sm text-white' : 'text-sm text-gray-700'}>
-                            {a.name}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                ) : (
-                  <View className="flex-row items-center gap-2">
-                    <Text className="text-base text-gray-900">{selectedAccountName}</Text>
-                    <TouchableOpacity onPress={() => setShowAccountChips(true)}>
-                      <Text className="text-sm text-blue-600">{t('common.edit')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                <View className="flex-row flex-wrap gap-2">
+                  {accounts.map((a) => {
+                    const active = a.id === accountId;
+                    return (
+                      <TouchableOpacity
+                        key={a.id}
+                        onPress={() => setAccountId(a.id)}
+                        className={`rounded-full px-3 py-1.5 ${active ? 'bg-blue-600' : 'bg-gray-100'}`}
+                      >
+                        <Text className={active ? 'text-sm text-white' : 'text-sm text-gray-700'}>
+                          {a.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
 
               <View>
@@ -333,7 +275,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         <Text className="text-base font-semibold text-white">{t('common.save')}</Text>
       </TouchableOpacity>
 
-      {isEdit && !isAccrual ? (
+      {!isAccrual ? (
         <TouchableOpacity
           onPress={handleDelete}
           className="items-center rounded-lg border border-red-300 py-3"

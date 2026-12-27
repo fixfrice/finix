@@ -136,13 +136,13 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
 
       <View className="flex-row gap-3">
         <TouchableOpacity
-          onPress={() => navigation.navigate('TransactionForm', { type: 'transfer', toAccountId: accountId })}
+          onPress={() => navigation.navigate('TransactionWizard', { type: 'transfer', toAccountId: accountId })}
           className="flex-1 items-center rounded-lg bg-blue-600 py-3"
         >
           <Text className="text-base font-semibold text-white">{t('deposits.topUp')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          onPress={() => navigation.navigate('TransactionForm', { type: 'transfer', accountId })}
+          onPress={() => navigation.navigate('TransactionWizard', { type: 'transfer', accountId })}
           className="flex-1 items-center rounded-lg border border-blue-600 py-3"
         >
           <Text className="text-base font-semibold text-blue-600">{t('deposits.withdraw')}</Text>
