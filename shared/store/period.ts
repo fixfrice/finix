@@ -1,4 +1,4 @@
-import { formatDayLabel, shiftDays, shiftMonth } from './monthUtils';
+import { formatDayLabel, formatFullDate, shiftDays, shiftMonth } from './monthUtils';
 
 /** Both days inclusive, 'YYYY-MM-DD'. */
 export type DateRange = { start: string; end: string };
@@ -28,6 +28,6 @@ export function rangeOf(choice: PeriodChoice, today: string): DateRange {
 
 /** «1 октября – 31 декабря 2026», with both years when they differ. */
 export function formatRange({ start, end }: DateRange): string {
-  const [from, to] = [start.slice(0, 4), end.slice(0, 4)];
-  return `${formatDayLabel(start)}${from === to ? '' : ` ${from}`} – ${formatDayLabel(end)} ${to}`;
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  return `${sameYear ? formatDayLabel(start) : formatFullDate(start)} – ${formatFullDate(end)}`;
 }

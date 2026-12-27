@@ -89,6 +89,11 @@ const MONTH_NAMES_GENITIVE_RU = [
   'декабря',
 ];
 
+/** 'YYYY-MM-DD' → «18 декабря 2026». */
+export function formatFullDate(date: string): string {
+  return `${formatDayLabel(date)} ${date.slice(0, 4)}`;
+}
+
 /** 'YYYY-MM-DD' → «18 декабря». */
 export function formatDayLabel(date: string): string {
   const [, m, d] = date.split('-').map(Number);

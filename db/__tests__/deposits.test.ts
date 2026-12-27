@@ -10,7 +10,7 @@ import {
   InsufficientFundsError,
   type DepositTermsInput,
 } from '../writes';
-import { getAccountsWithBalances, getDepositDetails, getDepositSummaries } from '../queries';
+import { getAccountsWithBalances, getDepositDetails, getDepositMaturities } from '../queries';
 import { accrueDeposits } from '../interest';
 import type { Db } from '../types';
 
@@ -241,16 +241,13 @@ describe('day count', () => {
 });
 
 describe('deposit queries', () => {
-  it('summarises rate in force and interest accrued this month', async () => {
-    const { db, card } = await setup();
-    const id = await createDeposit(db, { ...terms, name: 'D', initial: { amount: MILLION, fromAccountId: card.id } }, TODAY);
-    await setDepositRate(db, id, '2025-03-01', 1000, TODAY);
-    const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get();
+  it('maps deposits with terms to their maturity', async () => {
+    const { db } = await setup();
+    const open = await createDeposit(db, { ...terms, name: 'Open' }, TODAY);
+    const dated = await createDeposit(db, { ...terms, name: 'Dated', maturesAt: '2026-03-14' }, TODAY);
+    db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).run();
 
-    const summaries = await getDepositSummaries(db, '2025-02-20');
-    expect(summaries.get(id)).toEqual({ rateBps: 1500, accruedThisMonth: JANUARY_15 });
-    expect(summaries.get(bare.id)).toBeUndefined();
-    expect((await getDepositSummaries(db, '2025-03-05')).get(id)?.rateBps).toBe(1000);
+    expect(await getDepositMaturities(db)).toEqual(new Map([[open, null], [dated, '2026-03-14']]));
   });
 
   it('details the balance, interest accrued in total and a forecast', async () => {

@@ -1,14 +1,15 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { SectionList, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getAccountsWithBalances, getDepositSummaries, type DepositSummary } from '../../../db/queries';
-import { formatMoney, formatRate } from '../../../lib/money';
-import { currentDate } from '../../../shared/store/monthUtils';
+import { getAccountsWithBalances, getDepositMaturities } from '../../../db/queries';
 import Money from '../../../shared/components/Money';
-import AccountRow from '../components/AccountRow';
+import { formatFullDate } from '../../../shared/store/monthUtils';
 import { useUndoStore } from '../../../shared/store/useUndoStore';
+import { palette } from '../../../shared/theme/colors';
+import AccountRow from '../components/AccountRow';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
 type Account = Awaited<ReturnType<typeof getAccountsWithBalances>>[number];
@@ -16,15 +17,13 @@ type Account = Awaited<ReturnType<typeof getAccountsWithBalances>>[number];
 export default function AccountsListScreen({ navigation }: AccountsStackScreenProps<'AccountsList'>) {
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [deposits, setDeposits] = useState(new Map<number, DepositSummary>());
-  const [loading, setLoading] = useState(true);
+  const [maturities, setMaturities] = useState(new Map<number, string | null>());
 
   const undone = useUndoStore((s) => s.undone);
   const load = useCallback(async () => {
-    const [rows, summaries] = await Promise.all([getAccountsWithBalances(getDb()), getDepositSummaries(getDb(), currentDate())]);
+    const [rows, dates] = await Promise.all([getAccountsWithBalances(getDb()), getDepositMaturities(getDb())]);
     setAccounts(rows);
-    setDeposits(summaries);
-    setLoading(false);
+    setMaturities(dates);
   }, []);
 
   useFocusEffect(
@@ -33,70 +32,64 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
     }, [load, undone])
   );
 
-  const netWorth = accounts.reduce((sum, a) => sum + (a.balance ?? 0), 0);
-  const sections = [
-    { title: t('accounts.groupCash'), data: accounts.filter((a) => a.type === 'cash' || a.type === 'card') },
-    { title: t('accounts.groupDeposit'), data: accounts.filter((a) => a.type === 'deposit') },
-  ].filter((s) => s.data.length > 0);
-
-  const depositSubtitle = (id: number) => {
-    const summary = deposits.get(id);
-    if (!summary) return t('deposits.noTerms');
-    return t('deposits.card', {
-      rate: summary.rateBps != null ? formatRate(summary.rateBps) : '—',
-      accrued: formatMoney(summary.accruedThisMonth),
-    });
+  const subtitleOf = (account: Account) => {
+    if (account.type === 'cash') return t('accounts.typeCash');
+    if (account.type === 'card') return account.cardLast4 ? `*${account.cardLast4}` : t('accounts.typeCard');
+    const maturesAt = maturities.get(account.id);
+    if (maturesAt === undefined) return t('deposits.noTermsShort');
+    return maturesAt ? t('deposits.until', { date: formatFullDate(maturesAt) }) : t('deposits.noMaturity');
   };
 
-  return (
-    <View className="flex-1 bg-white">
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => `account-${item.id}`}
-        ListHeaderComponent={
-          <View className="mb-2 mt-4 items-center gap-1 rounded-2xl border border-gray-100 bg-gray-50 p-6">
-            <Text className="text-sm text-gray-500">{t('accounts.netWorth')}</Text>
-            <Money value={netWorth} className="text-4xl font-bold text-gray-900" />
-          </View>
-        }
-        renderItem={({ item }) => (
-          <AccountRow
-            name={item.name}
-            type={item.type}
-            balance={item.balance ?? 0}
-            subtitle={item.type === 'deposit' ? depositSubtitle(item.id) : undefined}
-            onPress={() =>
-              item.type === 'deposit'
-                ? navigation.navigate('DepositDetail', { accountId: item.id })
-                : navigation.navigate('AccountForm', { id: item.id })
-            }
-          />
-        )}
-        renderSectionHeader={({ section }) => (
-          <Text className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-gray-400">
-            {section.title}
-          </Text>
-        )}
-        ListFooterComponent={
-          <TouchableOpacity onPress={() => navigation.navigate('DepositForm', undefined)} className="mt-2 self-start">
-            <Text className="text-base font-semibold text-blue-600">+ {t('deposits.add')}</Text>
-          </TouchableOpacity>
-        }
-        ListEmptyComponent={
-          !loading ? (
-            <Text className="mt-8 text-center text-gray-400">{t('accounts.empty')}</Text>
-          ) : null
-        }
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 96 }}
-      />
+  const groups = [
+    {
+      title: t('accounts.groupCash'),
+      data: accounts.filter((a) => a.type !== 'deposit'),
+      open: (id: number) => navigation.navigate('AccountForm', { id }),
+      addLabel: t('accounts.addAccount'),
+      add: () => navigation.navigate('AccountForm'),
+    },
+    {
+      title: t('accounts.groupDeposit'),
+      data: accounts.filter((a) => a.type === 'deposit'),
+      open: (accountId: number) => navigation.navigate('DepositDetail', { accountId }),
+      addLabel: t('deposits.open'),
+      add: () => navigation.navigate('DepositForm'),
+    },
+  ];
 
-      <TouchableOpacity
-        onPress={() => navigation.navigate('AccountForm', undefined)}
-        accessibilityLabel={t('accounts.addAccount')}
-        className="absolute bottom-6 right-6 h-14 w-14 items-center justify-center rounded-full bg-blue-600 shadow-lg"
-      >
-        <Text className="text-3xl leading-none text-white">+</Text>
-      </TouchableOpacity>
-    </View>
+  return (
+    <ScrollView style={{ backgroundColor: palette.background }} contentContainerClassName="gap-3 pb-6">
+      <View className="items-center gap-1 bg-white px-4 py-5">
+        <Text className="text-sm text-gray-500">{t('accounts.netWorth')}</Text>
+        <Money
+          value={accounts.reduce((sum, a) => sum + (a.balance ?? 0), 0)}
+          className="text-4xl font-bold text-gray-900"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        />
+      </View>
+
+      {groups.map((group) => (
+        <View key={group.title} className="bg-white pb-1 pt-4">
+          <Text className="px-4 pb-1 text-lg font-bold text-gray-900">{group.title}</Text>
+          {group.data.map((account) => (
+            <AccountRow
+              key={account.id}
+              name={account.name}
+              type={account.type}
+              balance={account.balance ?? 0}
+              subtitle={subtitleOf(account)}
+              onPress={() => group.open(account.id)}
+            />
+          ))}
+          <TouchableOpacity onPress={group.add} className="flex-row items-center gap-3 px-4 py-3">
+            <View className="h-11 w-11 items-center justify-center rounded-xl bg-blue-50">
+              <Ionicons name="add" size={24} color={palette.accent} />
+            </View>
+            <Text className="text-base font-medium text-blue-600">{group.addLabel}</Text>
+          </TouchableOpacity>
+        </View>
+      ))}
+    </ScrollView>
   );
 }

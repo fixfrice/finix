@@ -432,28 +432,10 @@ export function depositMovements(db: Db, terms: Terms) {
   return { rows, events };
 }
 
-export type DepositSummary = { rateBps: number | null; accruedThisMonth: number };
-
-/** Per deposit with terms: the rate in force today and interest accrued this month. */
-export async function getDepositSummaries(db: Db, today: string): Promise<Map<number, DepositSummary>> {
-  const terms = db.select({ accountId: depositTerms.accountId }).from(depositTerms).all();
-  const rates = db.select().from(depositRates).all();
-  const accrued = db
-    .select({ accountId: transactions.accountId, total: sql<number>`SUM(${transactions.amount})` })
-    .from(transactions)
-    .where(and(eq(transactions.source, 'interest'), sql`strftime('%Y-%m', ${transactions.date}) = ${today.slice(0, 7)}`))
-    .groupBy(transactions.accountId)
-    .all();
-
-  return new Map(
-    terms.map(({ accountId }) => [
-      accountId,
-      {
-        rateBps: rateOn(rates.filter((r) => r.accountId === accountId), today),
-        accruedThisMonth: accrued.find((a) => a.accountId === accountId)?.total ?? 0,
-      },
-    ])
-  );
+/** When each deposit with terms ends; null is open-ended. */
+export async function getDepositMaturities(db: Db): Promise<Map<number, string | null>> {
+  const terms = db.select({ accountId: depositTerms.accountId, maturesAt: depositTerms.maturesAt }).from(depositTerms).all();
+  return new Map(terms.map((t) => [t.accountId, t.maturesAt]));
 }
 
 function projections(db: Db, terms: Terms, rates: (typeof depositRates.$inferSelect)[], today: string) {
