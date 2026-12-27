@@ -24,6 +24,7 @@ import BudgetOverviewScreen from '../features/budgets/screens/BudgetOverviewScre
 import BudgetCategoryFormScreen from '../features/budgets/screens/BudgetCategoryFormScreen';
 import RecurringFormScreen from '../features/recurring/screens/RecurringFormScreen';
 import SettingsScreen from '../features/settings/screens/SettingsScreen';
+import ImportScreen from '../features/import/screens/ImportScreen';
 import SheetsSyncScreen from '../features/sheets/screens/SheetsSyncScreen';
 import CategoriesListScreen from '../features/categories/screens/CategoriesListScreen';
 import CategoryFormScreen from '../features/categories/screens/CategoryFormScreen';
@@ -110,6 +111,7 @@ function SettingsStackNavigator() {
     <SettingsStack.Navigator>
       <SettingsStack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />
       <SettingsStack.Screen name="SheetsSync" component={SheetsSyncScreen} options={{ title: t('sheets.title') }} />
+      <SettingsStack.Screen name="StatementImport" component={ImportScreen} options={{ title: t('import.title') }} />
       <SettingsStack.Screen
         name="Categories"
         component={CategoriesListScreen}

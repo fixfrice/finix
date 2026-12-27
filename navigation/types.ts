@@ -39,6 +39,7 @@ export type BudgetsStackParamList = {
 export type SettingsStackParamList = {
   Settings: undefined;
   SheetsSync: undefined;
+  StatementImport: undefined;
   Categories: undefined;
   CategoryForm: { id?: number } | undefined;
   // Opened from the list of transactions with a category of the other type.

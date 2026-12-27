@@ -45,6 +45,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
       </Text>
       <View className="w-full gap-3">
         <Button title={t('settings.manageCategories')} onPress={() => navigation.navigate('Categories')} />
+        <Button title={t('import.title')} onPress={() => navigation.navigate('StatementImport')} />
         <Button title={t('sheets.title')} onPress={() => navigation.navigate('SheetsSync')} />
       </View>
 
