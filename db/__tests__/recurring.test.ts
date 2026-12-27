@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { createTestDb } from './helpers/testDb';
 import { accounts, categories, recurringExpenses, recurringPayments, transactions } from '../schema';
-import { getObligations, getPlanVsActual, monthlyObligations } from '../queries';
+import { getObligations, getPlanVsActual, lastUsedAccounts, monthlyObligations } from '../queries';
 import {
   CategoryInUseError,
   createRecurring,
+  createTransaction,
   deleteCategory,
   deleteTransaction,
   InsufficientFundsError,
@@ -75,6 +76,20 @@ describe('payRecurring', () => {
     await payRecurring(db, rentId, MONTH, TODAY);
     const row = (await getPlanVsActual(db, MONTH)).find((r) => r.categoryId === housing.id);
     expect(row).toMatchObject({ actual: RENT, unplannedActual: 0 });
+  });
+
+  it('does not become the default account of the next expense', async () => {
+    const { db, card, rentId } = await setup();
+    const [cash] = db.insert(accounts).values({ name: 'Cash', type: 'cash' }).returning().all();
+    await payRecurring(db, rentId, '2026-02', TODAY);
+    expect((await lastUsedAccounts(db)).expense).toBeNull();
+
+    await createTransaction(db, { date: TODAY, amount: 100, type: 'expense', accountId: cash.id }, TODAY);
+    await payRecurring(db, rentId, MONTH, TODAY);
+    expect((await lastUsedAccounts(db)).expense).toBe(cash.id);
+
+    await createTransaction(db, { date: TODAY, amount: 100, type: 'expense', accountId: card.id }, TODAY);
+    expect((await lastUsedAccounts(db)).expense).toBe(card.id);
   });
 
   it('leaves neither an expense nor a mark when a deposit refuses', async () => {

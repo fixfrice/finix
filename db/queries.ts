@@ -1,4 +1,4 @@
-import { eq, and, or, ne, gte, inArray, isNotNull, sql, desc } from 'drizzle-orm';
+import { eq, and, or, ne, gte, inArray, isNotNull, notInArray, sql, desc } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from './types';
 import {
@@ -72,9 +72,13 @@ export type LastUsedAccounts = {
   transfer: { accountId: number; toAccountId: number } | null;
 };
 
-/** Accounts of the latest hand-entered transaction of each type; archived accounts are skipped. */
+/**
+ * Accounts of the latest hand-entered transaction of each type; archived accounts are skipped, and
+ * so are payments of recurring expenses: their account comes from the template.
+ */
 export async function lastUsedAccounts(db: Db): Promise<LastUsedAccounts> {
   const live = db.select({ id: accounts.id }).from(accounts).where(eq(accounts.isArchived, false));
+  const obligations = db.select({ id: recurringPayments.transactionId }).from(recurringPayments);
   const last = (type: 'income' | 'expense' | 'transfer') =>
     db
       .select({ accountId: transactions.accountId, toAccountId: transactions.toAccountId })
@@ -83,6 +87,7 @@ export async function lastUsedAccounts(db: Db): Promise<LastUsedAccounts> {
         and(
           eq(transactions.type, type),
           eq(transactions.source, 'manual'),
+          notInArray(transactions.id, obligations),
           inArray(transactions.accountId, live),
           type === 'transfer' ? inArray(transactions.toAccountId, live) : undefined
         )
