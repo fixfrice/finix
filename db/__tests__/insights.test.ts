@@ -1,6 +1,6 @@
 import { createTestDb } from './helpers/testDb';
 import { accounts, recurringExpenses, transactions } from '../schema';
-import { getGrowingCategories, getMonthForecast, getObligations, getSubscriptions } from '../queries';
+import { getGrowingCategories, getMonthForecast, getObligations, getSubscriptions, getTransactionsForMonth } from '../queries';
 import { createCategory, createRecurring, payRecurring, setDepositTerms, updateRecurring, upsertBudget } from '../writes';
 
 const TODAY = '2026-12-28';
@@ -108,4 +108,11 @@ describe('getMonthForecast', () => {
     await setDepositTerms(db, id, { openedAt: '2026-11-01', capitalization: 'monthly', accrualDay: 1, canWithdraw: false, annualRateBps: 1000 }, DAY);
     expect((await getMonthForecast(db, DAY))?.left).toBe(1_000_000_00);
   });
+});
+
+it('getTransactionsForMonth filters by category', async () => {
+  const { db, fun, spend } = await setup();
+  const id = spend('2026-12-01', 100);
+  spend('2026-12-01', 200, { categoryId: null });
+  expect((await getTransactionsForMonth(db, { month: '2026-12', categoryId: fun })).map((t) => t.id)).toEqual([id]);
 });

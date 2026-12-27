@@ -67,8 +67,8 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { month, nextMonth, prevMonth, setMonth } = useSelectedMonthStore();
-  const { accountId, unplannedOnly, type, setAccountId, setUnplannedOnly, setType, reset } = useTransactionFiltersStore();
-  const filtered = type !== 'all' || unplannedOnly || accountId !== null;
+  const { accountId, categoryId, unplannedOnly, type, setAccountId, setUnplannedOnly, setType, showCategory, reset } = useTransactionFiltersStore();
+  const filtered = type !== 'all' || unplannedOnly || accountId !== null || categoryId !== null;
   const hasIssues = useIntegrityStore((s) => s.violations.length + s.depositViolations.length + s.categoryMismatches.length > 0);
 
   const undone = useUndoStore((s) => s.undone);
@@ -82,7 +82,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   const load = useCallback(async () => {
     const months = Array.from({ length: HISTORY_MONTHS }, (_, i) => shiftMonth(month, i - HISTORY_MONTHS + 1));
     const [tx, acc, cat, worth, monthTotals] = await Promise.all([
-      getTransactionsForMonth(getDb(), { month, accountId, unplannedOnly }),
+      getTransactionsForMonth(getDb(), { month, accountId, categoryId, unplannedOnly }),
       getAccountsWithBalances(getDb()),
       // includeArchived: true -- this list resolves category names for historical
       // transactions, which may reference a category that's since been archived. Excluding
@@ -98,7 +98,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
     setHistory(worth);
     setTotals(monthTotals);
     setLoading(false);
-  }, [month, accountId, unplannedOnly]);
+  }, [month, accountId, categoryId, unplannedOnly]);
 
   useFocusEffect(
     useCallback(() => {
@@ -202,6 +202,9 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-4 pt-1">
+        {categoryId !== null ? (
+          <Chip label={categoryById.get(categoryId)?.name ?? '?'} icon="close" active onPress={() => showCategory(null)} />
+        ) : null}
         {typeFilters.map((f) => (
           <Chip key={f.value} label={f.label} icon={f.icon} active={type === f.value} onPress={() => setType(f.value)} />
         ))}

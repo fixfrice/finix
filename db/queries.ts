@@ -493,6 +493,7 @@ export async function getImportBatches(db: Db) {
 export type TransactionFilters = {
   month?: string;
   accountId?: number | null;
+  categoryId?: number | null;
   unplannedOnly?: boolean;
 };
 
@@ -503,6 +504,9 @@ export async function getTransactionsForMonth(db: Db, filters: TransactionFilter
   }
   if (filters.accountId != null) {
     conditions.push(or(eq(transactions.accountId, filters.accountId), eq(transactions.toAccountId, filters.accountId)));
+  }
+  if (filters.categoryId != null) {
+    conditions.push(eq(transactions.categoryId, filters.categoryId));
   }
   if (filters.unplannedOnly) {
     conditions.push(eq(transactions.isUnplanned, true));
