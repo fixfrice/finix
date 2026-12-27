@@ -1,6 +1,7 @@
 import type { SaveImportInput } from '../../db/writes';
 import { hashText } from '../../lib/hash';
 import { shiftDays } from '../../shared/store/monthUtils';
+import { isWithinTenth } from '../recurring/obligations';
 import type { StatementRow } from './kaspi/parseStatement';
 
 /** Where a row goes: a category, or the other own account of a transfer. */
@@ -162,8 +163,6 @@ function fxTarget(fx: ImportRow, rows: ImportRow[]): Target | null {
 }
 
 const targetOf = (r: ImportRow) => (r.known && !r.asNew ? r.known.target : r.choice);
-
-const isWithinTenth = (amount: number, expected: number) => Math.abs(amount - expected) * 10 <= expected;
 
 /** The plan as the user sees it: every row's target and group, with what follows from other rows. */
 export function reviewImport({ rows }: ImportPlan, unpaid: ImportContext['unpaid']): ReviewedRow[] {

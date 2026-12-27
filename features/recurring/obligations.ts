@@ -21,3 +21,6 @@ export function summarizeObligations(rows: ObligationAmounts[]): { total: number
   const left = rows.reduce((sum, r) => sum + (r.paidAmount == null ? r.amount : 0), 0);
   return { total: paid + left, paid, left };
 }
+
+/** Close enough to be the same payment: its price drifts with the exchange rate and small raises. */
+export const isWithinTenth = (amount: number, expected: number) => Math.abs(amount - expected) * 10 <= expected;

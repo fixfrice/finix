@@ -1,0 +1,41 @@
+import { createTestDb } from './helpers/testDb';
+import { accounts, transactions } from '../schema';
+import { getSubscriptions } from '../queries';
+import { createCategory, createRecurring, updateRecurring } from '../writes';
+
+const TODAY = '2026-12-28';
+
+async function setup() {
+  const db = await createTestDb();
+  const add = (name: string, type: 'card' | 'cash' | 'deposit', openingBalance = 0) =>
+    db.insert(accounts).values({ name, type, openingBalance }).returning().get().id;
+  const card = add('Card', 'card', 1_000_000_00);
+  const cash = add('Cash', 'cash');
+  const { id: fun } = await createCategory(db, { name: 'Fun', type: 'expense' });
+  const spend = (date: string, amount: number, change: Partial<typeof transactions.$inferInsert> = {}) =>
+    db.insert(transactions).values({ date, amount, type: 'expense', accountId: card, categoryId: fun, ...change }).returning().get().id;
+  const monthly = (note: string, amount: number, dates = ['2026-10-20', '2026-11-20', '2026-12-20']) =>
+    dates.map((date) => spend(date, amount, { note, source: 'import' }));
+  return { db, card, cash, fun, add, spend, monthly };
+}
+
+describe('getSubscriptions', () => {
+  it('finds a monthly expense and leaves out transfers and what the app wrote itself', async () => {
+    const { db, card, cash, spend, monthly } = await setup();
+    monthly('Netflix', 3_000_00);
+    for (const date of ['2026-10-05', '2026-11-05', '2026-12-05']) {
+      spend(date, 500_00, { note: 'Transfer', type: 'transfer', categoryId: null, toAccountId: cash });
+      spend(date, 700_00, { note: 'Fee', source: 'interest_loss', accountId: card });
+    }
+    expect((await getSubscriptions(db, TODAY)).map((s) => [s.name, s.yearly])).toEqual([['Netflix', 36_000_00]]);
+  });
+
+  it('comes back when its template is archived', async () => {
+    const { db, card, fun, monthly } = await setup();
+    monthly('Netflix', 3_000_00);
+    const id = await createRecurring(db, { name: 'Films', amount: 3_000_00, dayOfMonth: 20, accountId: card, categoryId: fun });
+    expect(await getSubscriptions(db, TODAY)).toEqual([]);
+    await updateRecurring(db, id, { isArchived: true });
+    expect(await getSubscriptions(db, TODAY)).toHaveLength(1);
+  });
+});

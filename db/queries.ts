@@ -1,4 +1,4 @@
-import { eq, and, or, ne, gte, inArray, isNotNull, lte, notInArray, sql, desc } from 'drizzle-orm';
+import { eq, and, or, ne, gte, inArray, isNotNull, isNull, lte, notInArray, sql, desc } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from './types';
 import {
@@ -24,6 +24,7 @@ import { cushionPlan, liquidAmount, type CushionPlan } from '../features/deposit
 import { costKey, forecastToYearEnd, nextAccrual, rateOn, type Movement } from '../features/deposits/interest';
 import { upcomingEnds, type DepositEnd } from '../features/deposits/reminders';
 import { yieldComparison } from '../features/deposits/yield';
+import { findSubscriptions, type Subscription } from '../features/insights/subscriptions';
 
 type Source = (typeof transactions.$inferSelect)['source'];
 /** Rows the app writes itself from a deposit's terms; the user only corrects their amounts. */
@@ -304,6 +305,41 @@ export async function monthlyObligations(db: Db): Promise<number> {
     .where(eq(recurringExpenses.isArchived, false))
     .get();
   return row?.total ?? 0;
+}
+
+const SUBSCRIPTION_HISTORY_MONTHS = 12;
+
+/** Payments that repeat every month and are not a mandatory expense yet, the dearest first. */
+export async function getSubscriptions(db: Db, today: string): Promise<Subscription[]> {
+  const expenses = db
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      amount: transactions.amount,
+      accountId: transactions.accountId,
+      categoryId: transactions.categoryId,
+      note: transactions.note,
+      recurringId: recurringExpenses.id,
+    })
+    .from(transactions)
+    .leftJoin(recurringPayments, eq(recurringPayments.transactionId, transactions.id))
+    .leftJoin(recurringExpenses, and(eq(recurringExpenses.id, recurringPayments.recurringId), eq(recurringExpenses.isArchived, false)))
+    .where(
+      and(
+        eq(transactions.type, 'expense'),
+        notInArray(transactions.source, DERIVED_SOURCES),
+        gte(transactions.date, `${shiftMonth(today.slice(0, 7), -SUBSCRIPTION_HISTORY_MONTHS)}-01`),
+        lte(transactions.date, today)
+      )
+    )
+    .all();
+  const neverPaid = db
+    .select({ amount: recurringExpenses.amount, categoryId: recurringExpenses.categoryId })
+    .from(recurringExpenses)
+    .leftJoin(recurringPayments, eq(recurringPayments.recurringId, recurringExpenses.id))
+    .where(and(eq(recurringExpenses.isArchived, false), isNull(recurringPayments.id)))
+    .all();
+  return findSubscriptions(expenses, neverPaid, today);
 }
 
 type TargetColumns = { type: 'income' | 'expense' | 'transfer'; categoryId: number | null };
