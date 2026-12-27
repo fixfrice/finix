@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { fromIso, toIso } from '../store/monthUtils';
 
 type DateFieldProps = {
   label: string;
@@ -8,15 +9,6 @@ type DateFieldProps = {
   placeholder?: string;
   onChange: (value: string) => void;
   onClear?: () => void;
-};
-
-const toIso = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-// Local midnight: new Date('YYYY-MM-DD') is UTC and can show the previous day.
-const fromIso = (iso: string) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d);
 };
 
 export default function DateField({ label, value, placeholder, onChange, onClear }: DateFieldProps) {

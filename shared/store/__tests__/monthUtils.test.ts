@@ -1,4 +1,13 @@
-import { shiftMonth, formatMonthLabel } from '../monthUtils';
+import { shiftDays, shiftMonth, formatMonthLabel } from '../monthUtils';
+
+describe('shiftDays', () => {
+  it('crosses month and year boundaries both ways', () => {
+    expect(shiftDays('2026-03-01', -1)).toBe('2026-02-28');
+    expect(shiftDays('2028-03-01', -1)).toBe('2028-02-29');
+    expect(shiftDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(shiftDays('2026-02-10', -90)).toBe('2025-11-12');
+  });
+});
 
 describe('shiftMonth', () => {
   it('advances within the same year', () => {

@@ -15,20 +15,13 @@ import {
 import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import { selectDefaultAccount } from '../accountSelection';
-import { currentDate } from '../../../shared/store/monthUtils';
+import { currentDate, fromIso, toIso } from '../../../shared/store/monthUtils';
 import TransactionTypeSegmented, { type TransactionType } from '../components/TransactionTypeSegmented';
 import NumericKeypad from '../components/NumericKeypad';
 import CategoryGrid from '../components/CategoryGrid';
 import SelectField from '../../../shared/components/SelectField';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { TransactionFormParams } from '../../../navigation/types';
-
-// Avoids new Date("YYYY-MM-DD") being parsed as UTC midnight, which can display as the
-// previous day in negative-UTC-offset timezones.
-function parseIsoDate(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d);
-}
 
 // Registered in the Transactions and the Accounts stacks; it only reads params and goes back.
 type Props = NativeStackScreenProps<{ TransactionForm: TransactionFormParams }, 'TransactionForm'>;
@@ -232,16 +225,11 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
           </TouchableOpacity>
           {showDatePicker ? (
             <DateTimePicker
-              value={parseIsoDate(date)}
+              value={fromIso(date)}
               mode="date"
               onChange={(_event, selectedDate) => {
                 setShowDatePicker(false);
-                if (selectedDate) {
-                  const d = selectedDate;
-                  setDate(
-                    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-                  );
-                }
+                if (selectedDate) setDate(toIso(selectedDate));
               }}
             />
           ) : null}

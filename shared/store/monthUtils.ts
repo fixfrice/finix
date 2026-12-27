@@ -5,8 +5,25 @@ export function currentMonth(): string {
 
 /** Today's local date as 'YYYY-MM-DD'. */
 export function currentDate(): string {
-  const now = new Date();
-  return `${currentMonth()}-${String(now.getDate()).padStart(2, '0')}`;
+  return toIso(new Date());
+}
+
+/** Local date as 'YYYY-MM-DD'. */
+export function toIso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Local midnight: new Date('YYYY-MM-DD') is UTC and can show the previous day. */
+export function fromIso(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** Shifts a 'YYYY-MM-DD' date by `delta` days. */
+export function shiftDays(date: string, delta: number): string {
+  const d = fromIso(date);
+  d.setDate(d.getDate() + delta);
+  return toIso(d);
 }
 
 /** Shifts a 'YYYY-MM' string by `delta` months, correctly rolling over year boundaries. */
