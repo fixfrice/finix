@@ -25,6 +25,7 @@ import DepositDetailScreen from '../features/deposits/screens/DepositDetailScree
 import BudgetOverviewScreen from '../features/budgets/screens/BudgetOverviewScreen';
 import BudgetCategoryFormScreen from '../features/budgets/screens/BudgetCategoryFormScreen';
 import RecurringFormScreen from '../features/recurring/screens/RecurringFormScreen';
+import GoalFormScreen from '../features/insights/screens/GoalFormScreen';
 import InsightsScreen from '../features/insights/screens/InsightsScreen';
 import SettingsScreen from '../features/settings/screens/SettingsScreen';
 import ImportScreen from '../features/import/screens/ImportScreen';
@@ -118,6 +119,16 @@ function InsightsStackNavigator() {
         name="RecurringForm"
         component={RecurringFormScreen}
         options={{ presentation: 'modal', title: t('recurring.add') }}
+      />
+      <InsightsStack.Screen
+        name="GoalForm"
+        component={GoalFormScreen}
+        options={{ presentation: 'modal', title: t('goals.add') }}
+      />
+      <InsightsStack.Screen
+        name="TransactionWizard"
+        component={TransactionWizardScreen}
+        options={{ presentation: 'modal', headerShown: false }}
       />
     </InsightsStack.Navigator>
   );

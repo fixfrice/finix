@@ -8,7 +8,7 @@ import { useUndoStore } from '../../../shared/store/useUndoStore';
 import type { TransactionWizardParams } from '../../../navigation/types';
 import TransactionWizard from '../components/TransactionWizard';
 
-// Registered in the Transactions and the Accounts stacks; it only reads params and goes back.
+// Registered in the Transactions, Accounts and Insights stacks; it only reads params and goes back.
 type Props = NativeStackScreenProps<{ TransactionWizard: TransactionWizardParams }, 'TransactionWizard'>;
 
 export default function TransactionWizardScreen({ route, navigation }: Props) {

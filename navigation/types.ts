@@ -44,6 +44,8 @@ export type BudgetsStackParamList = {
 export type InsightsStackParamList = {
   Insights: undefined;
   RecurringForm: RecurringFormParams;
+  GoalForm: { id?: number } | undefined;
+  TransactionWizard: TransactionWizardParams;
 };
 
 export type SettingsStackParamList = {
