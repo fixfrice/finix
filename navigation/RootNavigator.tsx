@@ -113,6 +113,11 @@ function SettingsStackNavigator() {
         component={CategoryFormScreen}
         options={{ presentation: 'modal', title: t('categories.addCategory') }}
       />
+      <SettingsStack.Screen
+        name="TransactionForm"
+        component={TransactionFormScreen}
+        options={{ presentation: 'modal', title: t('transactions.edit') }}
+      />
     </SettingsStack.Navigator>
   );
 }

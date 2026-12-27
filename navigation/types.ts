@@ -40,6 +40,8 @@ export type SettingsStackParamList = {
   SheetsSync: undefined;
   Categories: undefined;
   CategoryForm: { id?: number } | undefined;
+  // Opened from the list of transactions with a category of the other type.
+  TransactionForm: TransactionFormParams;
 };
 
 export type RootTabParamList = {

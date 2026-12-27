@@ -22,7 +22,7 @@ import SelectField from '../../../shared/components/SelectField';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { TransactionFormParams } from '../../../navigation/types';
 
-// Registered in the Transactions and the Accounts stacks; it only reads params and goes back.
+// Registered in the Transactions, Accounts and Settings stacks; it only reads params and goes back.
 type Props = NativeStackScreenProps<{ TransactionForm: TransactionFormParams }, 'TransactionForm'>;
 
 export default function TransactionFormScreen({ route, navigation }: Props) {

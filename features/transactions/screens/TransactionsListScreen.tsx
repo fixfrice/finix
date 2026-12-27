@@ -16,6 +16,7 @@ import {
 import MonthSelector from '../../../shared/components/MonthSelector';
 import TransactionRow from '../components/TransactionRow';
 import BalanceCard from '../components/BalanceCard';
+import { refreshCategoryMismatches } from '../categoryMismatches';
 import { displayAmount } from '../displayAmount';
 import { useSelectedMonthStore } from '../../../shared/store/useSelectedMonthStore';
 import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
@@ -67,7 +68,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   const { month, nextMonth, prevMonth, setMonth } = useSelectedMonthStore();
   const { accountId, unplannedOnly, type, setAccountId, setUnplannedOnly, setType, reset } = useTransactionFiltersStore();
   const filtered = type !== 'all' || unplannedOnly || accountId !== null;
-  const hasIssues = useIntegrityStore((s) => s.violations.length + s.depositViolations.length > 0);
+  const hasIssues = useIntegrityStore((s) => s.violations.length + s.depositViolations.length + s.categoryMismatches.length > 0);
 
   const [rows, setRows] = useState<TransactionListRow[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -100,6 +101,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   useFocusEffect(
     useCallback(() => {
       load();
+      void refreshCategoryMismatches();
     }, [load])
   );
 

@@ -15,6 +15,30 @@ export async function getCategories(db: Db, opts?: { includeArchived?: boolean }
     .orderBy(categories.type, categories.sortOrder);
 }
 
+export type CategoryMismatch = {
+  id: number;
+  date: string;
+  amount: number;
+  type: 'income' | 'expense' | 'transfer';
+  categoryName: string;
+};
+
+/** Income on an expense category and the reverse, newest first: the form used to keep the category when the type changed. */
+export async function getCategoryMismatches(db: Db): Promise<CategoryMismatch[]> {
+  return db
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      amount: transactions.amount,
+      type: transactions.type,
+      categoryName: categories.name,
+    })
+    .from(transactions)
+    .innerJoin(categories, eq(categories.id, transactions.categoryId))
+    .where(and(ne(transactions.type, 'transfer'), ne(transactions.type, categories.type)))
+    .orderBy(desc(transactions.date), desc(transactions.id));
+}
+
 export type LastUsedAccounts = {
   expense: number | null;
   income: number | null;

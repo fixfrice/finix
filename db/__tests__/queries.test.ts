@@ -2,6 +2,7 @@ import { createTestDb } from './helpers/testDb';
 import { accounts, categories, transactions } from '../schema';
 import {
   categoryUsage,
+  getCategoryMismatches,
   getMonthTotals,
   getNetWorth,
   getNetWorthAtMonthEnds,
@@ -106,6 +107,46 @@ describe('getTransactionsForMonth', () => {
     expect(await amounts(deposit.id)).toEqual([200, 1_000]);
     expect(await amounts(card.id)).toEqual([1_000]);
     expect(await amounts(cash.id)).toEqual([50, 200]);
+  });
+});
+
+describe('getCategoryMismatches', () => {
+  it('lists income on expense categories and the reverse, archived categories included', async () => {
+    const db = await createTestDb();
+    const [card, cash] = db
+      .insert(accounts)
+      .values([
+        { name: 'Card', type: 'card' },
+        { name: 'Cash', type: 'cash' },
+      ])
+      .returning()
+      .all();
+    const [food, salary] = db
+      .insert(categories)
+      .values([
+        { name: 'Food', type: 'expense', isArchived: true },
+        { name: 'Salary', type: 'income' },
+      ])
+      .returning()
+      .all();
+    const row = { amount: 100, accountId: card.id };
+    const [, wrongIncome, , wrongExpense] = db
+      .insert(transactions)
+      .values([
+        { ...row, date: '2026-03-01', type: 'expense', categoryId: food.id },
+        { ...row, date: '2026-03-02', type: 'income', categoryId: food.id },
+        { ...row, date: '2026-03-03', type: 'income', categoryId: salary.id },
+        { ...row, date: '2026-03-04', type: 'expense', categoryId: salary.id },
+        { ...row, date: '2026-03-05', type: 'expense' },
+        { ...row, date: '2026-03-06', type: 'transfer', toAccountId: cash.id },
+      ])
+      .returning()
+      .all();
+
+    expect(await getCategoryMismatches(db)).toEqual([
+      { id: wrongExpense.id, date: '2026-03-04', amount: 100, type: 'expense', categoryName: 'Salary' },
+      { id: wrongIncome.id, date: '2026-03-02', amount: 100, type: 'income', categoryName: 'Food' },
+    ]);
   });
 });
 

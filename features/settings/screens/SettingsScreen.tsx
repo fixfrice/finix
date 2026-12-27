@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { Alert, Button, ScrollView, Text, View } from 'react-native';
+import { Alert, Button, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { getDb, getSqlite } from '../../../db/client';
 import {
@@ -16,6 +16,7 @@ import { describeViolations } from '../../../db/pragmas';
 import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
 import { catchUpInterest, refreshDepositViolations } from '../../deposits/catchUp';
 import { syncEverything } from '../../sheets/sync';
+import { refreshCategoryMismatches } from '../../transactions/categoryMismatches';
 import { formatMoney } from '../../../lib/money';
 import type { SettingsStackScreenProps } from '../../../navigation/types';
 
@@ -24,10 +25,15 @@ const BUILD_MARKER = 'full-ui-v7';
 export default function SettingsScreen({ navigation }: SettingsStackScreenProps<'Settings'>) {
   const { t } = useTranslation();
   const [status, setStatus] = useState('');
-  const { violations, depositViolations, setViolations } = useIntegrityStore();
+  const { violations, depositViolations, categoryMismatches, setViolations } = useIntegrityStore();
 
-  // A top-up elsewhere may have fixed a deposit since the last catch-up.
-  useFocusEffect(useCallback(() => refreshDepositViolations(), []));
+  // An edit elsewhere may have fixed a deposit or a category since the last check.
+  useFocusEffect(
+    useCallback(() => {
+      refreshDepositViolations();
+      void refreshCategoryMismatches();
+    }, [])
+  );
 
   return (
     <ScrollView className="bg-white" contentContainerClassName="items-center gap-3 p-6">
@@ -65,6 +71,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
             const result = await importBackup();
             // The restore paused the catch-up; run it on whichever data is now live.
             catchUpInterest();
+            void refreshCategoryMismatches();
             void syncEverything();
             if (result.success) {
               setStatus(t('settings.importOk'));
@@ -104,6 +111,30 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
                 ? t('settings.depositNegative', { name: v.name, balance: formatMoney(v.balance) })
                 : t('settings.depositBelowMin', { name: v.name, balance: formatMoney(v.balance), min: formatMoney(v.minBalance ?? 0) })}
             </Text>
+          ))}
+        </View>
+      ) : null}
+
+      {categoryMismatches.length > 0 ? (
+        <View className="mt-4 gap-2 self-stretch rounded-lg bg-red-50 p-4">
+          <Text className="text-base font-semibold text-red-700">
+            {t('settings.categoryIssuesTitle', { count: categoryMismatches.length })}
+          </Text>
+          <Text className="text-sm text-gray-700">{t('settings.categoryIssuesHint')}</Text>
+          {categoryMismatches.map((m) => (
+            <TouchableOpacity
+              key={m.id}
+              onPress={() => navigation.navigate('TransactionForm', { id: m.id })}
+              className="flex-row items-center justify-between gap-3 rounded-lg bg-white px-3 py-3"
+            >
+              <View className="flex-1">
+                <Text className="text-sm text-gray-900" numberOfLines={1}>
+                  {t(m.type === 'income' ? 'transactions.typeIncome' : 'transactions.typeExpense')} · {m.categoryName}
+                </Text>
+                <Text className="text-xs text-gray-500">{m.date}</Text>
+              </View>
+              <Text className="text-sm font-semibold text-gray-900">{formatMoney(m.amount)}</Text>
+            </TouchableOpacity>
           ))}
         </View>
       ) : null}
