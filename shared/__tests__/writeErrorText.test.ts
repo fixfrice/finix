@@ -12,6 +12,12 @@ describe('writeErrorText', () => {
     expect(writeErrorText(new DepositTermsError(1, 'min-balance', 150), t)).toBe(`deposits.interestLostMinBalance ${amount}`);
   });
 
+  it('puts the costs of an early withdrawal first', () => {
+    const amount = JSON.stringify({ amount: formatMoney(150) });
+    expect(writeErrorText(new InsufficientFundsError(1, -1, 20, 150), t)).toBe(`deposits.costsNegative ${amount}`);
+    expect(writeErrorText(new DepositTermsError(1, 'min-balance', 20, 150), t)).toBe(`deposits.costsMinBalance ${amount}`);
+  });
+
   it('keeps the plain texts otherwise', () => {
     expect(writeErrorText(new InsufficientFundsError(1, -1), t)).toBe('common.insufficientFunds');
     expect(writeErrorText(new DepositTermsError(1, 'min-balance'), t)).toBe('deposits.belowMinBalance');

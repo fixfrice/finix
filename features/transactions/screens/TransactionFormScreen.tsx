@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { getDb } from '../../../db/client';
 import { categories as categoriesTable, transactions } from '../../../db/schema';
-import { getAccountsWithBalances, getCategories } from '../../../db/queries';
+import { DERIVED_SOURCES, getAccountsWithBalances, getCategories } from '../../../db/queries';
 import {
   updateTransaction,
   deleteTransaction,
@@ -40,7 +40,8 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   const [note, setNote] = useState('');
   const [isUnplanned, setIsUnplanned] = useState(false);
   const [showMore, setShowMore] = useState(false);
-  const [isAccrual, setIsAccrual] = useState(false);
+  // Written by the app from a deposit's terms: only the amount and note can be corrected.
+  const [derived, setDerived] = useState<'interest' | 'cost' | null>(null);
   // An expense with a negative amount, from a bank statement: the form shows and edits it without the sign.
   const [isRefund, setIsRefund] = useState(false);
 
@@ -71,7 +72,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         setCategoryChoice(initialChoice(tx, categoryType));
         setNote(tx.note ?? '');
         setIsUnplanned(tx.isUnplanned);
-        setIsAccrual(tx.source === 'interest');
+        if (DERIVED_SOURCES.includes(tx.source)) setDerived(tx.source === 'interest' ? 'interest' : 'cost');
         setIsRefund(tx.amount < 0);
       }
       setLoading(false);
@@ -96,7 +97,8 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
     let amount: number;
     try {
       amount = toMinorUnits(amountText);
-      if (!(amount > 0)) throw new Error('must be positive');
+      // 0: the bank did not charge what the terms say.
+      if (!(amount > 0 || (derived === 'cost' && amount === 0))) throw new Error('must be positive');
     } catch {
       setError(t('transactions.amountRequired'));
       return;
@@ -169,8 +171,8 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
 
   return (
     <ScrollView className="flex-1 bg-white" contentContainerClassName="gap-5 p-4">
-      {isAccrual ? (
-        <Text className="text-sm text-gray-500">{t('deposits.interestEditHint')}</Text>
+      {derived ? (
+        <Text className="text-sm text-gray-500">{t(derived === 'interest' ? 'deposits.interestEditHint' : 'deposits.costEditHint')}</Text>
       ) : isRefund ? (
         <Text className="text-sm text-gray-500">{t('transactions.refundHint')}</Text>
       ) : (
@@ -179,7 +181,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
 
       <NumericKeypad value={amountText} onChange={setAmountText} />
 
-      {isAccrual ? null : (
+      {derived ? null : (
         <>
           <TouchableOpacity
             onPress={() => setShowDatePicker(true)}
@@ -288,7 +290,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         <Text className="text-base font-semibold text-white">{t('common.save')}</Text>
       </TouchableOpacity>
 
-      {!isAccrual ? (
+      {!derived ? (
         <TouchableOpacity
           onPress={handleDelete}
           className="items-center rounded-lg border border-red-300 py-3"

@@ -11,7 +11,7 @@ export type StatementRow = TransactionEffectInput & {
 };
 
 /** What an operation is, seen from the account; each has a `statement.kind.*` string. */
-export type OperationKind = 'interest' | 'topUp' | 'withdraw' | 'transfer' | 'refund' | 'income' | 'expense';
+export type OperationKind = 'interest' | 'interest_loss' | 'withdrawal_fee' | 'topUp' | 'withdraw' | 'transfer' | 'refund' | 'income' | 'expense';
 
 export type StatementContext = {
   account: { id: number; type: 'cash' | 'card' | 'deposit' };
@@ -20,7 +20,7 @@ export type StatementContext = {
 };
 
 export function operationKind(row: StatementRow, account: StatementContext['account']): OperationKind {
-  if (row.source === 'interest') return 'interest';
+  if (row.source === 'interest' || row.source === 'interest_loss' || row.source === 'withdrawal_fee') return row.source;
   if (row.type === 'transfer') {
     if (row.toAccountId === account.id) return 'topUp';
     return account.type === 'deposit' ? 'withdraw' : 'transfer';

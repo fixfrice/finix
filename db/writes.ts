@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from './types';
 import {
   accounts,
@@ -16,20 +16,27 @@ import {
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
 import { accrueDeposits } from './interest';
+import { DERIVED_SOURCES } from './queries';
 import type { DayCount } from '../features/deposits/interest';
+import { isRenewalDay } from '../features/deposits/schedule';
 
-/** `interestLost`: interest already paid that the write's recomputation took back, in tiyn. */
+/**
+ * `interestLost`: interest already paid that the write's recomputation took back, in tiyn.
+ * `withdrawalCosts`: burned interest and fees the write added.
+ */
 export class InsufficientFundsError extends Error {
   accountId: number;
   projectedBalance: number;
   interestLost: number;
+  withdrawalCosts: number;
 
-  constructor(accountId: number, projectedBalance: number, interestLost = 0) {
+  constructor(accountId: number, projectedBalance: number, interestLost = 0, withdrawalCosts = 0) {
     super(`Account ${accountId} would go negative (projected balance ${projectedBalance})`);
     this.name = 'InsufficientFundsError';
     this.accountId = accountId;
     this.projectedBalance = projectedBalance;
     this.interestLost = interestLost;
+    this.withdrawalCosts = withdrawalCosts;
   }
 }
 
@@ -43,8 +50,9 @@ export class SameAccountTransferError extends Error {
 export class DepositTermsError extends Error {
   constructor(
     public accountId: number,
-    public reason: 'no-withdrawal' | 'min-balance' | 'min-balance-above-balance' | 'type-locked' | 'rate-before-opening',
-    public interestLost = 0
+    public reason: 'no-withdrawal' | 'min-balance' | 'min-balance-above-balance' | 'type-locked' | 'rate-before-opening' | 'below-min-opening',
+    public interestLost = 0,
+    public withdrawalCosts = 0
   ) {
     super(`Deposit ${accountId} terms forbid this write (${reason})`);
     this.name = 'DepositTermsError';
@@ -53,7 +61,7 @@ export class DepositTermsError extends Error {
 
 export class InterestDeleteError extends Error {
   constructor(id: number) {
-    super(`Transaction ${id} is an interest accrual; edit its amount instead of deleting it`);
+    super(`Transaction ${id} is computed from the deposit's terms; edit its amount instead of deleting it`);
     this.name = 'InterestDeleteError';
   }
 }
@@ -62,7 +70,8 @@ export class InterestDeleteError extends Error {
 // begin → callback → commit synchronously, so anything after an await would land outside it.
 type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-type Touch = { accountId: number; netEffect: number; withdraws: boolean };
+/** `withdrawnOn`: the days on which the write takes money out of the account. */
+type Touch = { accountId: number; netEffect: number; withdrawnOn: string[] };
 
 const balanceOf = (tx: DbTx, accountId: number) =>
   tx.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get()?.balance ?? 0;
@@ -72,6 +81,13 @@ const interestPaid = (tx: DbTx, accountId: number) =>
     .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
     .from(transactions)
     .where(and(eq(transactions.accountId, accountId), eq(transactions.source, 'interest')))
+    .get()?.total ?? 0;
+
+const costsCharged = (tx: DbTx, accountId: number) =>
+  tx
+    .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
+    .from(transactions)
+    .where(and(eq(transactions.accountId, accountId), inArray(transactions.source, ['interest_loss', 'withdrawal_fee'])))
     .get()?.total ?? 0;
 
 /**
@@ -84,8 +100,8 @@ const interestPaid = (tx: DbTx, accountId: number) =>
  * Throwing rolls the whole write back.
  *
  * Type and terms are read after the write, as the write leaves them. Only deposits are protected
- * (cash/card may go negative -- that is credit debt). `withdraws` is set when the write itself
- * takes money out of the account: then can_withdraw applies. Once the deposit has matured --
+ * (cash/card may go negative -- that is credit debt). can_withdraw applies when the write itself
+ * takes money out of the account, except on the deposit's renewal day. Once the deposit has matured --
  * today, whatever date the write carries, so a withdrawal dated at maturity cannot empty it
  * early -- neither applies.
  */
@@ -93,27 +109,29 @@ function guardedWrite(tx: DbTx, today: string, touches: Touch[], write: () => vo
   const ids = touches.map((t) => t.accountId);
   accrueDeposits(tx, today, ids);
   const before = new Map(ids.map((id) => [id, balanceOf(tx, id)]));
+  const costsBefore = new Map(ids.map((id) => [id, costsCharged(tx, id)]));
 
   write();
   // Measured after the write, so a hand edit of an accrual is the user's own change, not interest lost.
   const interestWritten = new Map(ids.map((id) => [id, interestPaid(tx, id)]));
   accrueDeposits(tx, today, ids);
 
-  for (const { accountId, netEffect, withdraws } of touches) {
+  for (const { accountId, netEffect, withdrawnOn } of touches) {
     const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
     if (account?.type !== 'deposit') continue;
     const terms = tx.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get();
     const matured = terms?.maturesAt != null && today >= terms.maturesAt;
-    if (netEffect < 0 && withdraws && terms && !terms.canWithdraw && !matured) {
+    if (netEffect < 0 && terms && !terms.canWithdraw && !matured && withdrawnOn.some((day) => !isRenewalDay(terms, day))) {
       throw new DepositTermsError(accountId, 'no-withdrawal');
     }
 
     const after = balanceOf(tx, accountId);
     if (after >= before.get(accountId)!) continue;
     const interestLost = Math.max(0, interestWritten.get(accountId)! - interestPaid(tx, accountId));
-    if (after < 0) throw new InsufficientFundsError(accountId, after, interestLost);
+    const costs = Math.max(0, costsCharged(tx, accountId) - costsBefore.get(accountId)!);
+    if (after < 0) throw new InsufficientFundsError(accountId, after, interestLost, costs);
     if (!matured && terms?.minBalance != null && after < terms.minBalance) {
-      throw new DepositTermsError(accountId, 'min-balance', interestLost);
+      throw new DepositTermsError(accountId, 'min-balance', interestLost, costs);
     }
   }
 }
@@ -125,13 +143,13 @@ function assertStartsAboveMinBalance(tx: DbTx, today: string, accountId: number)
   if (balanceOf(tx, accountId) < terms.minBalance) throw new DepositTermsError(accountId, 'min-balance-above-balance');
 }
 
-/** How a write that turns `oldEffect` (null for a new row) into `newEffect` moves an account. */
-function touch(accountId: number, newEffect: TransactionEffectInput, oldEffect: TransactionEffectInput | null): Touch {
+/** How a write on `date` that turns `oldEffect` (null for a new row) into `newEffect` moves an account. */
+function touch(accountId: number, date: string, newEffect: TransactionEffectInput, oldEffect: TransactionEffectInput | null): Touch {
   const effect = signedEffectOnAccount(newEffect, accountId);
   return {
     accountId,
     netEffect: effect - (oldEffect ? signedEffectOnAccount(oldEffect, accountId) : 0),
-    withdraws: effect < 0,
+    withdrawnOn: effect < 0 ? [date] : [],
   };
 }
 
@@ -166,7 +184,7 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput, today: string):
     toAccountId: input.toAccountId ?? null,
   };
 
-  const touches = touchedAccountIds(effect).map((accountId) => touch(accountId, effect, null));
+  const touches = touchedAccountIds(effect).map((accountId) => touch(accountId, input.date, effect, null));
 
   let id = 0;
   guardedWrite(tx, today, touches, () => {
@@ -185,7 +203,7 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput, today: string):
 }
 
 /**
- * An interest accrual keeps its date, account and category: only the amount and note change.
+ * An interest accrual, or the cost of a withdrawal, keeps its date, account and category: only the amount and note change.
  * A changed amount marks the row edited, so recomputation never overwrites the bank's figure;
  * a note alone leaves it to the recomputation.
  */
@@ -194,8 +212,8 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
   db.transaction((tx) => {
     const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
     if (!old) throw new Error(`Transaction ${id} not found`);
-    const isAccrual = old.source === 'interest';
-    const input: NewTransactionInput = isAccrual
+    const isDerived = DERIVED_SOURCES.includes(old.source);
+    const input: NewTransactionInput = isDerived
       ? { ...edit, date: old.date, type: old.type, accountId: old.accountId, toAccountId: null, categoryId: old.categoryId }
       : edit;
 
@@ -218,7 +236,7 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
       new Set([...touchedAccountIds(oldEffect), ...touchedAccountIds(newEffect)])
     );
 
-    const touches = affectedAccountIds.map((accountId) => touch(accountId, newEffect, oldEffect));
+    const touches = affectedAccountIds.map((accountId) => touch(accountId, input.date, newEffect, oldEffect));
 
     guardedWrite(tx, today, touches, () =>
       tx
@@ -232,7 +250,7 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
           toAccountId: input.toAccountId ?? null,
           isUnplanned: input.isUnplanned ?? false,
           note: input.note ?? null,
-          edited: old.edited || (isAccrual && input.amount !== old.amount),
+          edited: old.edited || (isDerived && input.amount !== old.amount),
         })
         .where(eq(transactions.id, id))
         .run()
@@ -251,7 +269,7 @@ export async function deleteTransaction(db: Db, id: number, today: string): Prom
   db.transaction((tx) => {
     const old = tx.select().from(transactions).where(eq(transactions.id, id)).get();
     if (!old) return;
-    if (old.source === 'interest') throw new InterestDeleteError(id);
+    if (DERIVED_SOURCES.includes(old.source)) throw new InterestDeleteError(id);
 
     const oldEffect: TransactionEffectInput = {
       type: old.type,
@@ -263,7 +281,7 @@ export async function deleteTransaction(db: Db, id: number, today: string): Prom
     const touches = touchedAccountIds(oldEffect).map((accountId) => ({
       accountId,
       netEffect: -signedEffectOnAccount(oldEffect, accountId),
-      withdraws: false,
+      withdrawnOn: [],
     }));
 
     guardedWrite(tx, today, touches, () => tx.delete(transactions).where(eq(transactions.id, id)).run());
@@ -312,7 +330,7 @@ export async function updateAccount(db: Db, id: number, input: UpdateAccountInpu
         throw new InsufficientFundsError(id, balance);
       }
     }
-    guardedWrite(tx, today, [{ accountId: id, netEffect: 0, withdraws: false }], () =>
+    guardedWrite(tx, today, [{ accountId: id, netEffect: 0, withdrawnOn: [] }], () =>
       tx.update(accounts).set(input.type != null && input.type !== 'card' ? { ...input, cardLast4: null } : input).where(eq(accounts.id, id)).run()
     );
   });
@@ -483,7 +501,7 @@ export type SaveImportInput = {
   rules: Omit<typeof merchantRules.$inferInsert, 'id' | 'updatedAt'>[];
 };
 
-const effectOf = (t: Pick<NewTransactionInput, 'type' | 'amount' | 'accountId' | 'toAccountId'>): TransactionEffectInput => ({
+const effectOf = (t: Pick<NewTransactionInput, 'date' | 'type' | 'amount' | 'accountId' | 'toAccountId'>): TransactionEffectInput => ({
   type: t.type,
   amount: t.amount,
   accountId: t.accountId,
@@ -491,14 +509,15 @@ const effectOf = (t: Pick<NewTransactionInput, 'type' | 'amount' | 'accountId' |
 });
 
 /** How many writes at once move each account; `sign` is -1 when they are taken back. */
-function combinedTouches(effects: TransactionEffectInput[], sign: 1 | -1): Touch[] {
+function combinedTouches(rows: Parameters<typeof effectOf>[0][], sign: 1 | -1): Touch[] {
   const touches = new Map<number, Touch>();
-  for (const effect of effects) {
+  for (const row of rows) {
+    const effect = effectOf(row);
     for (const accountId of touchedAccountIds(effect)) {
       const moved = signedEffectOnAccount(effect, accountId);
-      const touch = touches.get(accountId) ?? { accountId, netEffect: 0, withdraws: false };
+      const touch = touches.get(accountId) ?? { accountId, netEffect: 0, withdrawnOn: [] };
       touch.netEffect += sign * moved;
-      touch.withdraws ||= sign === 1 && moved < 0;
+      if (sign === 1 && moved < 0) touch.withdrawnOn.push(row.date);
       touches.set(accountId, touch);
     }
   }
@@ -523,7 +542,7 @@ export async function saveImport(db: Db, input: SaveImportInput, today: string):
       .returning({ id: importBatches.id })
       .get().id;
 
-    guardedWrite(tx, today, combinedTouches(input.rows.map(effectOf), 1), () => {
+    guardedWrite(tx, today, combinedTouches(input.rows, 1), () => {
       for (const { obligation, ...row } of input.rows) {
         assertDistinctTransferAccounts(row);
         const { id } = tx
@@ -561,7 +580,7 @@ export async function undoImport(db: Db, batchId: number, today: string): Promis
   db.transaction((tx) => {
     const created = and(eq(transactions.importBatchId, batchId), eq(transactions.source, 'import'));
     const rows = tx.select().from(transactions).where(created).all();
-    guardedWrite(tx, today, combinedTouches(rows.map(effectOf), -1), () => tx.delete(transactions).where(created).run());
+    guardedWrite(tx, today, combinedTouches(rows, -1), () => tx.delete(transactions).where(created).run());
     tx.update(transactions)
       .set({ importBatchId: null, importHash: null })
       .where(eq(transactions.importBatchId, batchId))
@@ -578,6 +597,12 @@ export type DepositTermsInput = {
   canWithdraw: boolean;
   minBalance?: number | null;
   dayCount?: DayCount;
+  termMonths?: number | null;
+  autoRenew?: boolean;
+  forfeitsInterest?: boolean;
+  withdrawFeeBps?: number;
+  feeFreeDays?: number;
+  minOpeningAmount?: number | null;
   annualRateBps: number;
 };
 
@@ -590,10 +615,11 @@ export type NewDepositInput = DepositTermsInput & { name: string; initial?: { am
 
 /**
  * Account, terms, first rate and the opening transfer in one transaction: all or nothing. The
- * opening amount has to cover min_balance.
+ * opening amount has to cover min_balance and the bank's minimum.
  */
 export async function createDeposit(db: Db, { name, initial, ...terms }: NewDepositInput, today: string): Promise<number> {
   return db.transaction((tx) => {
+    if (initial && initial.amount < (terms.minOpeningAmount ?? 0)) throw new DepositTermsError(initial.fromAccountId, 'below-min-opening');
     const { id } = tx.insert(accounts).values({ name, type: 'deposit' }).returning({ id: accounts.id }).get();
     insertDepositTerms(tx, id, terms);
     if (initial) {
@@ -618,14 +644,38 @@ export async function setDepositTerms(db: Db, accountId: number, terms: DepositT
   db.transaction((tx) => {
     const account = tx.select().from(accounts).where(eq(accounts.id, accountId)).get();
     if (account?.type !== 'deposit') throw new Error(`Account ${accountId} is not a deposit`);
-    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () => insertDepositTerms(tx, accountId, terms));
+    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdrawnOn: [] }], () => insertDepositTerms(tx, accountId, terms));
     assertStartsAboveMinBalance(tx, today, accountId);
   });
 }
 
+/**
+ * Changes the terms of a deposit that has them; rates have their own history, see setDepositRate.
+ * The terms hold from the opening on, so interest and the costs of past withdrawals are recomputed.
+ */
+export async function updateDepositTerms(db: Db, accountId: number, terms: Omit<DepositTermsInput, 'annualRateBps'>, today: string): Promise<void> {
+  db.transaction((tx) => {
+    const old = termsOf(tx, accountId);
+    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdrawnOn: [] }], () => {
+      tx.update(depositTerms).set(terms).where(eq(depositTerms.accountId, accountId)).run();
+      if (terms.openedAt !== old.openedAt) moveFirstRate(tx, accountId, terms.openedAt);
+    });
+    if ((terms.minBalance ?? 0) > (old.minBalance ?? 0)) assertStartsAboveMinBalance(tx, today, accountId);
+  });
+}
+
+/** Rates start on the opening day: the one in force then, or the earliest, moves to it; those before it go. */
+function moveFirstRate(tx: DbTx, accountId: number, openedAt: string): void {
+  const rates = tx.select().from(depositRates).where(eq(depositRates.accountId, accountId)).orderBy(asc(depositRates.validFrom)).all();
+  const first = rates.filter((r) => r.validFrom <= openedAt).at(-1) ?? rates[0];
+  if (!first) return;
+  for (const r of rates) if (r.validFrom < first.validFrom) tx.delete(depositRates).where(eq(depositRates.id, r.id)).run();
+  tx.update(depositRates).set({ validFrom: openedAt }).where(eq(depositRates.id, first.id)).run();
+}
+
 function termsOf(tx: DbTx, accountId: number) {
   const found = tx
-    .select({ openedAt: depositTerms.openedAt })
+    .select({ openedAt: depositTerms.openedAt, minBalance: depositTerms.minBalance })
     .from(depositTerms)
     .innerJoin(accounts, eq(accounts.id, depositTerms.accountId))
     .where(and(eq(depositTerms.accountId, accountId), eq(accounts.type, 'deposit')))
@@ -642,7 +692,7 @@ function termsOf(tx: DbTx, accountId: number) {
 export async function setDepositRate(db: Db, accountId: number, validFrom: string, annualRateBps: number, today: string): Promise<void> {
   db.transaction((tx) => {
     if (validFrom < termsOf(tx, accountId).openedAt) throw new DepositTermsError(accountId, 'rate-before-opening');
-    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () =>
+    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdrawnOn: [] }], () =>
       tx.insert(depositRates)
         .values({ accountId, validFrom, annualRateBps })
         .onConflictDoUpdate({ target: [depositRates.accountId, depositRates.validFrom], set: { annualRateBps } })
@@ -655,7 +705,7 @@ export async function setDepositRate(db: Db, accountId: number, validFrom: strin
 export async function setDepositDayCount(db: Db, accountId: number, dayCount: DayCount, today: string): Promise<void> {
   db.transaction((tx) => {
     termsOf(tx, accountId);
-    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () =>
+    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdrawnOn: [] }], () =>
       tx.update(depositTerms).set({ dayCount }).where(eq(depositTerms.accountId, accountId)).run()
     );
   });
