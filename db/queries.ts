@@ -19,7 +19,10 @@ import type { ImportContext, Target } from '../features/import/plan';
 import { withdrawalCost, type WithdrawalPreview } from '../features/deposits/withdrawal';
 import { shiftDays, shiftMonth } from '../shared/store/monthUtils';
 import type { DateRange } from '../shared/store/period';
-import { costKey, forecastToYearEnd, nextAccrual, rateOn, type Movement } from '../features/deposits/interest';
+import { readSavingsSettings } from './savingsSettings';
+import { cushionPlan, liquidAmount, type CushionPlan } from '../features/deposits/cushion';
+import { costKey, forecastToYearEnd, nextAccrual, rateOn, recentTopUps, type Movement } from '../features/deposits/interest';
+import { yieldComparison } from '../features/deposits/yield';
 
 type Source = (typeof transactions.$inferSelect)['source'];
 /** Rows the app writes itself from a deposit's terms; the user only corrects their amounts. */
@@ -451,6 +454,54 @@ export function depositHistory(db: Db, terms: Terms) {
 /** Terms by deposit; a deposit without them is missing. */
 export async function getDepositTerms(db: Db): Promise<Map<number, Terms>> {
   return new Map(db.select().from(depositTerms).all().map((t) => [t.accountId, t]));
+}
+
+export type DepositYield = Awaited<ReturnType<typeof getDepositYields>>[number];
+
+/** Live deposits that earn today, on the same `balance`, the best rate first. */
+export async function getDepositYields(db: Db, balance: number, today: string) {
+  const rates = db.select().from(depositRates).all();
+  const deposits = db
+    .select({ name: accounts.name, terms: depositTerms })
+    .from(depositTerms)
+    .innerJoin(accounts, eq(accounts.id, depositTerms.accountId))
+    .where(and(eq(accounts.type, 'deposit'), eq(accounts.isArchived, false)))
+    .all()
+    .flatMap(({ name, terms }) => {
+      const annualRateBps = rateOn(rates.filter((r) => r.accountId === terms.accountId), today);
+      if (annualRateBps == null || (terms.maturesAt != null && today >= terms.maturesAt)) return [];
+      return [{ ...terms, name, annualRateBps }];
+    });
+  return yieldComparison(deposits, balance);
+}
+
+export type Cushion = {
+  months: number;
+  /** Null while there are no mandatory expenses. */
+  plan: CushionPlan | null;
+  /** Deposits that hold money until their term ends, the best rate first. */
+  savers: DepositYield[];
+  /** The account with the most free money: where the surplus is taken from. */
+  source: { accountId: number; available: number } | null;
+};
+
+/** How much to keep at hand and where the rest may go. */
+export async function getCushion(db: Db, today: string): Promise<Cushion> {
+  const months = readSavingsSettings(db).cushionMonths;
+  const byAccount = await getDepositTerms(db);
+  const liquid = (await getAccountsWithBalances(db)).map(({ id, type, balance }) => {
+    const terms = type === 'deposit' ? (byAccount.get(id) ?? null) : null;
+    const recent = terms?.withdrawFeeBps ? recentTopUps(terms, depositHistory(db, terms).movements, today) : 0;
+    return { accountId: id, available: liquidAmount(balance ?? 0, terms, recent, today) };
+  });
+  const total = liquid.reduce((sum, a) => sum + a.available, 0);
+  const richest = liquid.reduce<Cushion['source']>((best, a) => (a.available > (best?.available ?? 0) ? a : best), null);
+  return {
+    months,
+    plan: cushionPlan(total, await monthlyObligations(db), months),
+    savers: (await getDepositYields(db, 0, today)).filter((d) => !d.canWithdraw || d.forfeitsInterest),
+    source: richest,
+  };
 }
 
 function projections(db: Db, terms: Terms, today: string) {

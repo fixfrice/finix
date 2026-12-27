@@ -4,12 +4,13 @@ import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getAccountsWithBalances, getDepositTerms, type Terms } from '../../../db/queries';
+import { getAccountsWithBalances, getCushion, getDepositTerms, type Cushion, type Terms } from '../../../db/queries';
 import Money from '../../../shared/components/Money';
 import { currentDate, formatFullDate } from '../../../shared/store/monthUtils';
 import { useUndoStore } from '../../../shared/store/useUndoStore';
 import { palette } from '../../../shared/theme/colors';
 import { nextRenewal } from '../../deposits/schedule';
+import CushionCard from '../../deposits/components/CushionCard';
 import AccountRow from '../components/AccountRow';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
@@ -20,11 +21,15 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [terms, setTerms] = useState(new Map<number, Terms>());
 
+  const [cushion, setCushion] = useState<Cushion | null>(null);
+
   const undone = useUndoStore((s) => s.undone);
   const load = useCallback(async () => {
-    const [rows, depositTerms] = await Promise.all([getAccountsWithBalances(getDb()), getDepositTerms(getDb())]);
+    const db = getDb();
+    const [rows, depositTerms, plan] = await Promise.all([getAccountsWithBalances(db), getDepositTerms(db), getCushion(db, currentDate())]);
     setAccounts(rows);
     setTerms(depositTerms);
+    setCushion(plan);
   }, []);
 
   useFocusEffect(
@@ -93,6 +98,15 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
           </TouchableOpacity>
         </View>
       ))}
+
+      {cushion && accounts.length > 0 ? (
+        <CushionCard
+          cushion={cushion}
+          onTransfer={(preset) => navigation.navigate('TransactionWizard', preset)}
+          onOpenDeposit={() => navigation.navigate('DepositForm')}
+          onAddObligations={() => navigation.navigate('BudgetsTab', { screen: 'BudgetOverview' })}
+        />
+      ) : null}
     </ScrollView>
   );
 }

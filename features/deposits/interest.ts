@@ -146,12 +146,17 @@ function periodInterest(terms: AccrualTerms, rates: Rate[], movements: Movement[
   return accrueInterest(earningBase(terms.capitalization, [...movements, ...costs], paid), rates, period, terms.dayCount, burned);
 }
 
+/** Money topped up too recently to leave without the fee. */
+export function recentTopUps(terms: Pick<AccrualTerms, 'feeFreeDays'>, movements: Movement[], date: string): number {
+  const day = toDay(date);
+  return movements
+    .filter((m) => m.amount > 0 && m.date <= date && day - toDay(m.date) < (terms.feeFreeDays ?? 0))
+    .reduce((sum, m) => sum + m.amount, 0);
+}
+
 /** The part of a withdrawal the fee applies to: what older money does not cover. */
 function feeBase(terms: AccrualTerms, movements: Movement[], withdrawal: BalanceEvent, balance: number): number {
-  const day = toDay(withdrawal.date);
-  const recent = movements
-    .filter((m) => m.amount > 0 && m.date <= withdrawal.date && day - toDay(m.date) < (terms.feeFreeDays ?? 0))
-    .reduce((sum, m) => sum + m.amount, 0);
+  const recent = recentTopUps(terms, movements, withdrawal.date);
   const older = Math.max(0, balance - recent);
   return Math.min(recent, Math.max(0, -withdrawal.amount - older));
 }

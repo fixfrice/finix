@@ -19,6 +19,7 @@ import { catchUpInterest, refreshDepositViolations } from '../../deposits/catchU
 import { syncEverything } from '../../sheets/sync';
 import { refreshCategoryMismatches } from '../../transactions/categoryMismatches';
 import { formatMoney } from '../../../lib/money';
+import SavingsSettings from '../components/SavingsSettings';
 import type { SettingsStackScreenProps } from '../../../navigation/types';
 
 const BUILD_MARKER = 'full-ui-v7';
@@ -48,6 +49,8 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
         <Button title={t('import.title')} onPress={() => navigation.navigate('StatementImport')} />
         <Button title={t('sheets.title')} onPress={() => navigation.navigate('SheetsSync')} />
       </View>
+
+      <SavingsSettings />
 
       <Text className="mt-4 self-start text-base font-semibold text-gray-900">
         {t('settings.backupSection')}
