@@ -1,4 +1,4 @@
-import { eq, and, or, sql, desc } from 'drizzle-orm';
+import { eq, and, or, ne, gte, inArray, sql, desc } from 'drizzle-orm';
 import type { Db } from './types';
 import { accounts, categories, budgets, transactions, accountBalances, depositTerms, depositRates } from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
@@ -28,6 +28,51 @@ export async function getLastUsedCategoryId(db: Db, accountId: number, type: 'in
     .orderBy(desc(transactions.id))
     .limit(1);
   return row?.categoryId ?? null;
+}
+
+export type LastUsedAccounts = {
+  expense: number | null;
+  income: number | null;
+  transfer: { accountId: number; toAccountId: number } | null;
+};
+
+/** Accounts of the latest hand-entered transaction of each type; archived accounts are skipped. */
+export async function lastUsedAccounts(db: Db): Promise<LastUsedAccounts> {
+  const live = db.select({ id: accounts.id }).from(accounts).where(eq(accounts.isArchived, false));
+  const last = (type: 'income' | 'expense' | 'transfer') =>
+    db
+      .select({ accountId: transactions.accountId, toAccountId: transactions.toAccountId })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.type, type),
+          eq(transactions.source, 'manual'),
+          inArray(transactions.accountId, live),
+          type === 'transfer' ? inArray(transactions.toAccountId, live) : undefined
+        )
+      )
+      .orderBy(desc(transactions.id))
+      .limit(1)
+      .get();
+
+  const transfer = last('transfer');
+  return {
+    expense: last('expense')?.accountId ?? null,
+    income: last('income')?.accountId ?? null,
+    transfer:
+      transfer?.toAccountId != null ? { accountId: transfer.accountId, toAccountId: transfer.toAccountId } : null,
+  };
+}
+
+/** Uses per category since a date, inclusive. Interest is left out: the app picks its category, not the user. */
+export async function categoryUsage(db: Db, type: 'income' | 'expense', since: string): Promise<Map<number, number>> {
+  const rows = db
+    .select({ categoryId: transactions.categoryId, uses: sql<number>`COUNT(*)` })
+    .from(transactions)
+    .where(and(eq(transactions.type, type), ne(transactions.source, 'interest'), gte(transactions.date, since)))
+    .groupBy(transactions.categoryId)
+    .all();
+  return new Map(rows.flatMap((r) => (r.categoryId != null ? [[r.categoryId, r.uses] as const] : [])));
 }
 
 export async function getAccountsWithBalances(db: Db) {

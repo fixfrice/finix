@@ -1,6 +1,13 @@
 import { createTestDb } from './helpers/testDb';
-import { accounts, transactions } from '../schema';
-import { getMonthTotals, getNetWorth, getNetWorthAtMonthEnds, getTransactionsForMonth } from '../queries';
+import { accounts, categories, transactions } from '../schema';
+import {
+  categoryUsage,
+  getMonthTotals,
+  getNetWorth,
+  getNetWorthAtMonthEnds,
+  getTransactionsForMonth,
+  lastUsedAccounts,
+} from '../queries';
 
 describe('getNetWorthAtMonthEnds', () => {
   it('rolls the live accounts forward month by month and ignores archived ones', async () => {
@@ -99,5 +106,74 @@ describe('getTransactionsForMonth', () => {
     expect(await amounts(deposit.id)).toEqual([200, 1_000]);
     expect(await amounts(card.id)).toEqual([1_000]);
     expect(await amounts(cash.id)).toEqual([50, 200]);
+  });
+});
+
+describe('lastUsedAccounts', () => {
+  it('has nothing to offer in an empty database', async () => {
+    expect(await lastUsedAccounts(await createTestDb())).toEqual({ expense: null, income: null, transfer: null });
+  });
+
+  it('takes the latest hand-entered row of each type, skipping interest and archived accounts', async () => {
+    const db = await createTestDb();
+    const [card, cash, deposit, old] = db
+      .insert(accounts)
+      .values([
+        { name: 'Card', type: 'card' },
+        { name: 'Cash', type: 'cash' },
+        { name: 'Deposit', type: 'deposit' },
+        { name: 'Old', type: 'cash', isArchived: true },
+      ])
+      .returning()
+      .all();
+    db.insert(transactions)
+      .values([
+        { date: '2026-03-20', amount: 1, type: 'expense', accountId: card.id },
+        // Entered later but dated earlier: the order of entry decides.
+        { date: '2026-03-01', amount: 1, type: 'expense', accountId: cash.id },
+        { date: '2026-03-21', amount: 1, type: 'expense', accountId: old.id },
+        { date: '2026-03-02', amount: 1, type: 'income', accountId: card.id },
+        { date: '2026-03-31', amount: 1, type: 'income', accountId: deposit.id, source: 'interest', period: '2026-03' },
+        { date: '2026-03-03', amount: 1, type: 'transfer', accountId: card.id, toAccountId: deposit.id },
+        { date: '2026-03-04', amount: 1, type: 'transfer', accountId: card.id, toAccountId: old.id },
+        { date: '2026-03-05', amount: 1, type: 'transfer', accountId: old.id, toAccountId: card.id },
+      ])
+      .run();
+
+    expect(await lastUsedAccounts(db)).toEqual({
+      expense: cash.id,
+      income: card.id,
+      transfer: { accountId: card.id, toAccountId: deposit.id },
+    });
+  });
+});
+
+describe('categoryUsage', () => {
+  it('counts uses of the type from the given date on, interest excluded', async () => {
+    const db = await createTestDb();
+    const card = db.insert(accounts).values({ name: 'Card', type: 'card' }).returning().get();
+    const [food, taxi, salary] = db
+      .insert(categories)
+      .values([
+        { name: 'Food', type: 'expense' },
+        { name: 'Taxi', type: 'expense' },
+        { name: 'Salary', type: 'income' },
+      ])
+      .returning()
+      .all();
+    const row = { amount: 1, accountId: card.id };
+    db.insert(transactions)
+      .values([
+        { ...row, date: '2026-01-01', type: 'expense', categoryId: food.id },
+        { ...row, date: '2026-01-02', type: 'expense', categoryId: food.id },
+        { ...row, date: '2025-12-31', type: 'expense', categoryId: taxi.id },
+        { ...row, date: '2026-01-03', type: 'expense' },
+        { ...row, date: '2026-01-05', type: 'income', categoryId: salary.id },
+        { ...row, date: '2026-01-31', type: 'income', categoryId: salary.id, source: 'interest', period: '2026-01' },
+      ])
+      .run();
+
+    expect(await categoryUsage(db, 'expense', '2026-01-01')).toEqual(new Map([[food.id, 2]]));
+    expect(await categoryUsage(db, 'income', '2026-01-01')).toEqual(new Map([[salary.id, 1]]));
   });
 });
