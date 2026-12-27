@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { eq } from 'drizzle-orm';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { getDb } from '../../../db/client';
-import { transactions } from '../../../db/schema';
+import { categories as categoriesTable, transactions } from '../../../db/schema';
 import { getAccountsWithBalances, getCategories } from '../../../db/queries';
 import {
   updateTransaction,
@@ -13,6 +13,7 @@ import {
 } from '../../../db/writes';
 import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
+import { categoryFor, initialChoice, NO_CATEGORY, pickCategory } from '../categoryChoice';
 import { currentDate, fromIso, toIso } from '../../../shared/store/monthUtils';
 import TransactionTypeSegmented, { type TransactionType } from '../components/TransactionTypeSegmented';
 import NumericKeypad from '../components/NumericKeypad';
@@ -35,8 +36,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [accountId, setAccountId] = useState<number | null>(null);
   const [toAccountId, setToAccountId] = useState<number | null>(null);
-  // Per type: an expense category must not stay on a transaction turned into income.
-  const [categoryIds, setCategoryIds] = useState<{ income: number | null; expense: number | null }>({ income: null, expense: null });
+  const [categoryChoice, setCategoryChoice] = useState(NO_CATEGORY);
   const [note, setNote] = useState('');
   const [isUnplanned, setIsUnplanned] = useState(false);
   const [showMore, setShowMore] = useState(false);
@@ -54,14 +54,19 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
       setAccounts(acc);
       setCategories(cat);
 
-      const [tx] = await getDb().select().from(transactions).where(eq(transactions.id, id));
-      if (tx) {
+      const [row] = await getDb()
+        .select({ tx: transactions, categoryType: categoriesTable.type })
+        .from(transactions)
+        .leftJoin(categoriesTable, eq(categoriesTable.id, transactions.categoryId))
+        .where(eq(transactions.id, id));
+      if (row) {
+        const { tx, categoryType } = row;
         setType(tx.type);
         setAmountText(String(toMajorUnits(tx.amount)).replace('.', ','));
         setDate(tx.date);
         setAccountId(tx.accountId);
         setToAccountId(tx.toAccountId);
-        if (tx.type !== 'transfer') setCategoryIds({ income: null, expense: null, [tx.type]: tx.categoryId });
+        setCategoryChoice(initialChoice(tx, categoryType));
         setNote(tx.note ?? '');
         setIsUnplanned(tx.isUnplanned);
         setIsAccrual(tx.source === 'interest');
@@ -71,7 +76,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   }, [id]);
 
   const categoryType = type === 'income' ? 'income' : 'expense';
-  const categoryId = categoryIds[categoryType];
+  const categoryId = categoryFor(categoryChoice, type);
   const categoryOptions = categories.filter((c) => c.type === categoryType);
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }));
 
@@ -120,7 +125,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         type,
         accountId,
         toAccountId: type === 'transfer' ? toAccountId : null,
-        categoryId: type === 'transfer' ? null : categoryId,
+        categoryId,
         isUnplanned: type === 'expense' ? isUnplanned : false,
         note: note.trim() || null,
       };
@@ -232,7 +237,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
                 <CategoryGrid
                   categories={categoryOptions}
                   selectedId={categoryId}
-                  onSelect={(picked) => setCategoryIds((prev) => ({ ...prev, [categoryType]: picked }))}
+                  onSelect={(picked) => setCategoryChoice((prev) => pickCategory(prev, type, picked))}
                   onCreate={handleCreateCategory}
                 />
               </View>

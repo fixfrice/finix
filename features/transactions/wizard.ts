@@ -1,6 +1,7 @@
 import type { LastUsedAccounts } from '../../db/queries';
 import type { NewTransactionInput } from '../../db/writes';
 import { toMajorUnits, toMinorUnits } from '../../lib/money';
+import { categoryFor, NO_CATEGORY, pickCategory, type CategoryChoice } from './categoryChoice';
 import { selectDefaultAccount, type AccountForSelection } from './accountSelection';
 import { DECIMAL_SEPARATOR } from './numericKeypadInput';
 
@@ -26,7 +27,7 @@ export type WizardState = {
   type: TransactionType;
   // Kept per type, so changing the type and changing it back loses nothing.
   accounts: Record<TransactionType, AccountPair>;
-  categories: Record<'income' | 'expense', number | null>;
+  categories: CategoryChoice;
   date: string;
   note: string;
   isUnplanned: boolean;
@@ -75,7 +76,7 @@ export function initWizard({ preset = {}, lastUsed, accounts, today }: WizardDef
     amountText: preset.amount == null ? '' : String(toMajorUnits(preset.amount)).replace('.', DECIMAL_SEPARATOR),
     type: preset.type ?? 'expense',
     accounts: pairs,
-    categories: { income: null, expense: null },
+    categories: NO_CATEGORY,
     date: preset.date ?? today,
     note: '',
     isUnplanned: false,
@@ -106,7 +107,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       return withAccounts(state, { toAccountId: action.id });
     case 'pickCategory':
       if (state.type === 'transfer') return state;
-      return move({ ...state, categories: { ...state.categories, [state.type]: action.id } }, 1);
+      return move({ ...state, categories: pickCategory(state.categories, state.type, action.id) }, 1);
     case 'setDetails':
       return { ...state, ...action.details };
     case 'openAccount':
@@ -127,7 +128,7 @@ export function canAdvance(state: WizardState): boolean {
     case 'account':
       return accountId != null && (state.type !== 'transfer' || (toAccountId != null && toAccountId !== accountId));
     case 'category':
-      return state.type !== 'transfer' && state.categories[state.type] != null;
+      return categoryFor(state.categories, state.type) != null;
     case 'details':
       return false;
   }
@@ -160,7 +161,7 @@ export function toTransactionInput(state: WizardState): NewTransactionInput | nu
   const { type, date, note } = state;
   const amount = parseAmount(state.amountText);
   const { accountId, toAccountId } = state.accounts[type];
-  const categoryId = type === 'transfer' ? null : state.categories[type];
+  const categoryId = categoryFor(state.categories, type);
   if (amount == null || accountId == null) return null;
   if (type === 'transfer' ? toAccountId == null || toAccountId === accountId : categoryId == null) return null;
   return {
