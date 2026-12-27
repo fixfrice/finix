@@ -25,6 +25,7 @@ import { costKey, forecastToYearEnd, nextAccrual, rateOn, type Movement } from '
 import { upcomingEnds, type DepositEnd } from '../features/deposits/reminders';
 import { yieldComparison } from '../features/deposits/yield';
 import { findSubscriptions, type Subscription } from '../features/insights/subscriptions';
+import { growingCategories, type Growth } from '../features/insights/trends';
 
 type Source = (typeof transactions.$inferSelect)['source'];
 /** Rows the app writes itself from a deposit's terms; the user only corrects their amounts. */
@@ -340,6 +341,24 @@ export async function getSubscriptions(db: Db, today: string): Promise<Subscript
     .where(and(eq(recurringExpenses.isArchived, false), isNull(recurringPayments.id)))
     .all();
   return findSubscriptions(expenses, neverPaid, today);
+}
+
+/** Categories that grew against the three months before `month`; null while the history is shorter. */
+export async function getGrowingCategories(db: Db, month: string): Promise<Growth[] | null> {
+  const monthOf = sql<string>`substr(${transactions.date}, 1, 7)`;
+  const rows = db
+    .select({ categoryId: categories.id, month: monthOf, spent: sql<number>`SUM(${transactions.amount})` })
+    .from(transactions)
+    .innerJoin(categories, eq(categories.id, transactions.categoryId))
+    .where(and(eq(transactions.type, 'expense'), gte(transactions.date, `${shiftMonth(month, -3)}-01`)))
+    .groupBy(categories.id, monthOf)
+    .all();
+  const first = db
+    .select({ date: sql<string | null>`MIN(${transactions.date})` })
+    .from(transactions)
+    .where(eq(transactions.type, 'expense'))
+    .get();
+  return growingCategories(rows, first?.date ?? null, month);
 }
 
 type TargetColumns = { type: 'income' | 'expense' | 'transfer'; categoryId: number | null };

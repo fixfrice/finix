@@ -1,6 +1,6 @@
 import { createTestDb } from './helpers/testDb';
 import { accounts, transactions } from '../schema';
-import { getObligations, getSubscriptions } from '../queries';
+import { getGrowingCategories, getObligations, getSubscriptions } from '../queries';
 import { createCategory, createRecurring, updateRecurring } from '../writes';
 
 const TODAY = '2026-12-28';
@@ -60,5 +60,18 @@ describe('making a subscription mandatory', () => {
     await createRecurring(db, { name: 'Gym', amount: 9_000_00, dayOfMonth: 28, accountId: card, categoryId: fun }, payments);
     expect((await getObligations(db, '2026-10')).map((o) => o.paidAmount)).toEqual([9_000_00]);
     expect(await getSubscriptions(db, TODAY)).toEqual([]);
+  });
+});
+
+describe('getGrowingCategories', () => {
+  it('sums expenses by month: a refund lowers them, a transfer is not one', async () => {
+    const { db, cash, fun, spend } = await setup();
+    for (const month of ['2026-09', '2026-10', '2026-11']) spend(`${month}-03`, 1000);
+    spend('2026-12-01', 2000);
+    spend('2026-12-02', -500);
+    spend('2026-12-03', 9000, { type: 'transfer', categoryId: null, toAccountId: cash });
+    expect(await getGrowingCategories(db, '2026-12')).toEqual([
+      { categoryId: fun, current: 1500, average: 1000, increase: 500, percent: 50 },
+    ]);
   });
 });
