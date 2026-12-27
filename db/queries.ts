@@ -24,6 +24,7 @@ import { cushionPlan, liquidAmount, type CushionPlan } from '../features/deposit
 import { costKey, forecastToYearEnd, nextAccrual, rateOn, type Movement } from '../features/deposits/interest';
 import { upcomingEnds, type DepositEnd } from '../features/deposits/reminders';
 import { yieldComparison } from '../features/deposits/yield';
+import { forecastMonth, type CategorySpending, type MonthForecast } from '../features/insights/forecast';
 import { findSubscriptions, type Subscription } from '../features/insights/subscriptions';
 import { growingCategories, type Growth } from '../features/insights/trends';
 
@@ -361,6 +362,41 @@ export async function getGrowingCategories(db: Db, month: string): Promise<Growt
   return growingCategories(rows, first?.date ?? null, month);
 }
 
+/** Where the current month is heading; null in its first days. */
+export async function getMonthForecast(db: Db, today: string): Promise<MonthForecast | null> {
+  const month = today.slice(0, 7);
+  const byCategory = new Map<number | null, CategorySpending>();
+  const of = (categoryId: number | null) => {
+    const row = byCategory.get(categoryId) ?? { categoryId, spent: 0, everyday: 0, unpaid: 0, planned: 0 };
+    byCategory.set(categoryId, row);
+    return row;
+  };
+
+  const expenses = db
+    .select({
+      date: transactions.date,
+      amount: transactions.amount,
+      categoryId: transactions.categoryId,
+      source: transactions.source,
+      paymentId: recurringPayments.id,
+    })
+    .from(transactions)
+    .leftJoin(recurringPayments, eq(recurringPayments.transactionId, transactions.id))
+    .where(and(eq(transactions.type, 'expense'), sql`strftime('%Y-%m', ${transactions.date}) = ${month}`))
+    .all();
+  for (const e of expenses) {
+    const row = of(e.categoryId);
+    row.spent += e.amount;
+    if (e.paymentId == null && e.date <= today && !DERIVED_SOURCES.includes(e.source)) row.everyday += e.amount;
+  }
+  for (const o of await getObligations(db, month)) if (o.paidAmount == null) of(o.categoryId).unpaid += o.amount;
+  for (const b of db.select().from(budgets).where(eq(budgets.month, month)).all()) of(b.categoryId).planned = b.plannedAmount;
+
+  const liquid = (await getLiquid(db, today)).reduce((sum, a) => sum + a.available, 0);
+  const daily = expenses.map(({ date, amount }) => ({ date, spent: amount }));
+  return forecastMonth({ liquid, categories: [...byCategory.values()], daily }, today);
+}
+
 type TargetColumns = { type: 'income' | 'expense' | 'transfer'; categoryId: number | null };
 
 const toTarget = ({ type, categoryId }: TargetColumns, otherAccountId: number | null): Target | null => {
@@ -551,14 +587,19 @@ export type Cushion = {
   source: { accountId: number; available: number } | null;
 };
 
-/** How much to keep at hand and where the rest may go. */
-export async function getCushion(db: Db, today: string): Promise<Cushion> {
-  const months = readSavingsSettings(db).cushionMonths;
+/** What each live account can give at once and for free. */
+async function getLiquid(db: Db, today: string) {
   const byAccount = await getDepositTerms(db);
-  const liquid = (await getAccountsWithBalances(db)).map(({ id, type, balance }) => {
+  return (await getAccountsWithBalances(db)).map(({ id, type, balance }) => {
     const terms = type === 'deposit' ? (byAccount.get(id) ?? null) : null;
     return { accountId: id, available: liquidAmount(balance ?? 0, terms, today) };
   });
+}
+
+/** How much to keep at hand and where the rest may go. */
+export async function getCushion(db: Db, today: string): Promise<Cushion> {
+  const months = readSavingsSettings(db).cushionMonths;
+  const liquid = await getLiquid(db, today);
   const total = liquid.reduce((sum, a) => sum + a.available, 0);
   const richest = liquid.reduce<Cushion['source']>((best, a) => (a.available > (best?.available ?? 0) ? a : best), null);
   return {

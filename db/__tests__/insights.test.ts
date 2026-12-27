@@ -1,7 +1,7 @@
 import { createTestDb } from './helpers/testDb';
-import { accounts, transactions } from '../schema';
-import { getGrowingCategories, getObligations, getSubscriptions } from '../queries';
-import { createCategory, createRecurring, updateRecurring } from '../writes';
+import { accounts, recurringExpenses, transactions } from '../schema';
+import { getGrowingCategories, getMonthForecast, getObligations, getSubscriptions } from '../queries';
+import { createCategory, createRecurring, payRecurring, setDepositTerms, updateRecurring, upsertBudget } from '../writes';
 
 const TODAY = '2026-12-28';
 
@@ -73,5 +73,39 @@ describe('getGrowingCategories', () => {
     expect(await getGrowingCategories(db, '2026-12')).toEqual([
       { categoryId: fun, current: 1500, average: 1000, increase: 500, percent: 50 },
     ]);
+  });
+});
+
+describe('getMonthForecast', () => {
+  const DAY = '2026-11-10';
+
+  it('follows a new expense and leaves transfers out', async () => {
+    const { db, cash, fun, spend } = await setup();
+    await upsertBudget(db, fun, '2026-11', 2500_00);
+    expect(await getMonthForecast(db, DAY)).toMatchObject({ left: 1_000_000_00, projected: 0, over: [] });
+    spend('2026-11-09', 1000_00);
+    spend('2026-11-09', 5000_00, { type: 'transfer', categoryId: null, toAccountId: cash });
+    // 1000 spent, 2000 to come at 100 a day.
+    expect(await getMonthForecast(db, DAY)).toMatchObject({
+      left: 997_000_00,
+      projected: 3000_00,
+      over: [{ categoryId: fun, amount: 500_00 }],
+    });
+  });
+
+  it('ends the same whether a mandatory payment is paid or still ahead', async () => {
+    const { db, card, fun } = await setup();
+    const id = await createRecurring(db, { name: 'Rent', amount: 200_000_00, dayOfMonth: 5, accountId: card, categoryId: fun });
+    db.update(recurringExpenses).set({ createdAt: '2026-10-01 12:00:00' }).run();
+    expect(await getMonthForecast(db, DAY)).toMatchObject({ left: 800_000_00, spent: 0, projected: 200_000_00 });
+    await payRecurring(db, id, '2026-11', DAY);
+    expect(await getMonthForecast(db, DAY)).toMatchObject({ left: 800_000_00, spent: 200_000_00, projected: 200_000_00 });
+  });
+
+  it('does not count money locked in a deposit', async () => {
+    const { db, add } = await setup();
+    const id = add('Locked', 'deposit', 5_000_000_00);
+    await setDepositTerms(db, id, { openedAt: '2026-11-01', capitalization: 'monthly', accrualDay: 1, canWithdraw: false, annualRateBps: 1000 }, DAY);
+    expect((await getMonthForecast(db, DAY))?.left).toBe(1_000_000_00);
   });
 });
