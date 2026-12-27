@@ -16,6 +16,7 @@ import {
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
 import { accrueDeposits } from './interest';
+import type { DayCount } from '../features/deposits/interest';
 
 /** `interestLost`: interest already paid that the write's recomputation took back, in tiyn. */
 export class InsufficientFundsError extends Error {
@@ -574,6 +575,7 @@ export type DepositTermsInput = {
   accrualDay: number;
   canWithdraw: boolean;
   minBalance?: number | null;
+  dayCount?: DayCount;
   annualRateBps: number;
 };
 
@@ -619,6 +621,17 @@ export async function setDepositTerms(db: Db, accountId: number, terms: DepositT
   });
 }
 
+function termsOf(tx: DbTx, accountId: number) {
+  const found = tx
+    .select({ openedAt: depositTerms.openedAt })
+    .from(depositTerms)
+    .innerJoin(accounts, eq(accounts.id, depositTerms.accountId))
+    .where(and(eq(depositTerms.accountId, accountId), eq(accounts.type, 'deposit')))
+    .get();
+  if (!found) throw new Error(`Account ${accountId} is not a deposit with terms`);
+  return found;
+}
+
 /**
  * Adds a rate from validFrom on (replacing one set for the same day) and recomputes accruals.
  * Only a deposit with terms has rates, and none before it opened.
@@ -626,19 +639,22 @@ export async function setDepositTerms(db: Db, accountId: number, terms: DepositT
  */
 export async function setDepositRate(db: Db, accountId: number, validFrom: string, annualRateBps: number, today: string): Promise<void> {
   db.transaction((tx) => {
-    const found = tx
-      .select({ openedAt: depositTerms.openedAt })
-      .from(depositTerms)
-      .innerJoin(accounts, eq(accounts.id, depositTerms.accountId))
-      .where(and(eq(depositTerms.accountId, accountId), eq(accounts.type, 'deposit')))
-      .get();
-    if (!found) throw new Error(`Account ${accountId} is not a deposit with terms`);
-    if (validFrom < found.openedAt) throw new DepositTermsError(accountId, 'rate-before-opening');
+    if (validFrom < termsOf(tx, accountId).openedAt) throw new DepositTermsError(accountId, 'rate-before-opening');
     guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () =>
       tx.insert(depositRates)
         .values({ accountId, validFrom, annualRateBps })
         .onConflictDoUpdate({ target: [depositRates.accountId, depositRates.validFrom], set: { annualRateBps } })
         .run()
+    );
+  });
+}
+
+/** Recomputes accruals with the bank's year; a longer one takes back interest, so it is checked like a withdrawal. */
+export async function setDepositDayCount(db: Db, accountId: number, dayCount: DayCount, today: string): Promise<void> {
+  db.transaction((tx) => {
+    termsOf(tx, accountId);
+    guardedWrite(tx, today, [{ accountId, netEffect: 0, withdraws: false }], () =>
+      tx.update(depositTerms).set({ dayCount }).where(eq(depositTerms.accountId, accountId)).run()
     );
   });
 }

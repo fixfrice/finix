@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
-import { createTestDb } from './helpers/testDb';
+import { createTestDb, createDbBefore, upgrade } from './helpers/testDb';
 import { accounts, depositRates, depositTerms, transactions } from '../schema';
 import {
   createDeposit,
+  setDepositDayCount,
   setDepositRate,
   setDepositTerms,
   DepositTermsError,
@@ -10,6 +11,7 @@ import {
   type DepositTermsInput,
 } from '../writes';
 import { getAccountsWithBalances, getDepositDetails, getDepositSummaries } from '../queries';
+import { accrueDeposits } from '../interest';
 import type { Db } from '../types';
 
 const TODAY = '2025-12-16';
@@ -20,6 +22,7 @@ const terms: DepositTermsInput = {
   capitalization: 'monthly',
   accrualDay: 1,
   canWithdraw: true,
+  dayCount: 365,
   annualRateBps: 1500,
 };
 
@@ -200,6 +203,40 @@ describe('setDepositRate', () => {
 
     await setDepositRate(db, id, terms.openedAt, 1000, TODAY);
     expect(ratesOf(id)).toMatchObject([{ validFrom: terms.openedAt, annualRateBps: 1000 }]);
+  });
+});
+
+describe('day count', () => {
+  const JANUARY_15_BY_360 = 1_291_667; // 1 000 000 ₸ × 15% × 31/360
+
+  it('is 360 for deposits from before the column, whose accruals are then recomputed', async () => {
+    const db = await createDbBefore('0007_deposit_day_count');
+    db.$client.exec(`
+      INSERT INTO accounts (id, name, type, opening_balance) VALUES (1, 'D', 'deposit', ${MILLION});
+      INSERT INTO deposit_terms (account_id, opened_at, capitalization, accrual_day) VALUES (1, '2025-01-01', 'monthly', 1);
+      INSERT INTO deposit_rates (account_id, valid_from, annual_rate_bps) VALUES (1, '2025-01-01', 1500);
+      INSERT INTO transactions (date, amount, type, account_id, source, period) VALUES ('2025-02-01', ${JANUARY_15}, 'income', 1, 'interest', '2025-02');
+    `);
+    await upgrade(db);
+
+    expect(db.select().from(depositTerms).get()).toMatchObject({ dayCount: 360 });
+    expect(() => db.update(depositTerms).set({ dayCount: 364 as 365 }).run()).toThrow(/CHECK/);
+    accrueDeposits(db, '2025-02-01');
+    expect(firstAccrual(db, 1)?.amount).toBe(JANUARY_15_BY_360);
+  });
+
+  it('recomputes accruals when changed, except those edited by hand', async () => {
+    const { db, card } = await setup();
+    const id = await createDeposit(db, { ...terms, name: 'D', initial: { amount: MILLION, fromAccountId: card.id } }, TODAY);
+
+    await setDepositDayCount(db, id, 360, TODAY);
+    expect(firstAccrual(db, id)?.amount).toBe(JANUARY_15_BY_360);
+
+    db.update(transactions).set({ amount: 1_000_000, edited: true }).where(eq(transactions.period, '2025-02')).run();
+    await setDepositDayCount(db, id, 365, TODAY);
+    expect(firstAccrual(db, id)?.amount).toBe(1_000_000);
+
+    await expect(setDepositDayCount(db, card.id, 360, TODAY)).rejects.toThrow(/not a deposit with terms/);
   });
 });
 

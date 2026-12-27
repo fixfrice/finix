@@ -3,11 +3,14 @@
 
 export type BalanceEvent = { date: string; amount: number };
 export type Rate = { validFrom: string; annualRateBps: number };
+/** Days in the bank's year; the days of a period are always counted as they are. */
+export type DayCount = 360 | 365;
 export type AccrualTerms = {
   openedAt: string;
   maturesAt: string | null;
   capitalization: 'monthly' | 'none';
   accrualDay: number;
+  dayCount: DayCount;
 };
 /** Interest for the days in [start, end), paid on `end`. `period` is the month of the scheduled accrual. */
 export type Period = { period: string; start: string; end: string };
@@ -18,16 +21,20 @@ export type ExistingAccrual = { amount: number; edited: boolean };
 export const EARNING_LAG_DAYS = 0;
 
 const DAY_MS = 86_400_000;
-const DAY_COUNT_DENOMINATOR = 10_000n * 365n; // basis points × ACT/365
 
 const toDay = (date: string) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / DAY_MS;
 const fromDay = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
 
 /**
  * Interest on the daily balance over [start, end): each day earns balance × rate in force that
- * day / 365, the sum is rounded half-up once. A negative balance earns nothing.
+ * day / dayCount, the sum is rounded half-up once. A negative balance earns nothing.
  */
-export function accrueInterest(events: BalanceEvent[], rates: Rate[], period: Pick<Period, 'start' | 'end'>): number {
+export function accrueInterest(
+  events: BalanceEvent[],
+  rates: Rate[],
+  period: Pick<Period, 'start' | 'end'>,
+  dayCount: DayCount
+): number {
   const start = toDay(period.start);
   const end = toDay(period.end);
   const effective = events
@@ -45,7 +52,8 @@ export function accrueInterest(events: BalanceEvent[], rates: Rate[], period: Pi
     while (r < byDate.length && byDate[r].day <= day) bps = byDate[r++].bps;
     if (balance > 0) total += BigInt(balance) * BigInt(bps);
   }
-  return Number((total * 2n + DAY_COUNT_DENOMINATOR) / (2n * DAY_COUNT_DENOMINATOR));
+  const denominator = 10_000n * BigInt(dayCount); // basis points × days in the year
+  return Number((total * 2n + denominator) / (2n * denominator));
 }
 
 /** The rate in force on `date`, or null before the first one. */
@@ -130,7 +138,7 @@ export function planAccruals(
   const plan: Accrual[] = [];
   for (const p of accrualPeriods(terms, today)) {
     const kept = existing.get(p.period);
-    const amount = kept?.edited ? kept.amount : accrueInterest(earningBase(terms.capitalization, movements, paid), rates, p);
+    const amount = kept?.edited ? kept.amount : accrueInterest(earningBase(terms.capitalization, movements, paid), rates, p, terms.dayCount);
     if (!kept?.edited) plan.push({ period: p.period, date: p.end, amount });
     paid.push({ date: p.end, amount });
   }
@@ -158,7 +166,7 @@ export function nextAccrual(
     movements.filter((e) => e.date <= today),
     paid.filter((e) => e.date <= today)
   );
-  return { period: current.period, date: current.end, amount: accrueInterest(base, rates, current) };
+  return { period: current.period, date: current.end, amount: accrueInterest(base, rates, current, terms.dayCount) };
 }
 
 /**
@@ -179,7 +187,7 @@ export function forecastToYearEnd(
   let total = 0;
   for (const p of accrualPeriods(terms, `${today.slice(0, 4)}-12-31`)) {
     if (p.end <= today) continue;
-    const amount = accrueInterest(earningBase(terms.capitalization, known, paidSoFar), rates, p);
+    const amount = accrueInterest(earningBase(terms.capitalization, known, paidSoFar), rates, p, terms.dayCount);
     total += amount;
     paidSoFar.push({ date: p.end, amount });
   }

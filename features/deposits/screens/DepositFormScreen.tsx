@@ -6,9 +6,12 @@ import { getAccountsWithBalances } from '../../../db/queries';
 import { createDeposit, setDepositTerms } from '../../../db/writes';
 import { toMinorUnits } from '../../../lib/money';
 import { writeErrorText } from '../../../shared/writeErrorText';
+import DayCountField from '../components/DayCountField';
+import type { DayCount } from '../interest';
 import { parseTerms } from '../termsForm';
 import { currentDate } from '../../../shared/store/monthUtils';
 import DateField from '../../../shared/components/DateField';
+import Segmented from '../../../shared/components/Segmented';
 import SelectField from '../../../shared/components/SelectField';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
@@ -31,6 +34,7 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
   const [name, setName] = useState('');
   const [rateText, setRateText] = useState('');
   const [capitalization, setCapitalization] = useState<'monthly' | 'none'>('monthly');
+  const [dayCount, setDayCount] = useState<DayCount>(360);
   const [openedAt, setOpenedAt] = useState(currentDate());
   const [accrualDayText, setAccrualDayText] = useState('');
   const [maturesAt, setMaturesAt] = useState<string | null>(null);
@@ -64,6 +68,7 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
       maturesAt,
       canWithdraw,
       minBalance: minBalanceText,
+      dayCount,
     });
     if (typeof terms === 'string') return setError(t(terms));
 
@@ -119,22 +124,19 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
       </Field>
 
       <Field label={t('deposits.capitalization')}>
-        <View className="flex-row rounded-lg bg-gray-100 p-1">
-          {(['monthly', 'none'] as const).map((key) => {
-            const active = capitalization === key;
-            return (
-              <TouchableOpacity
-                key={key}
-                onPress={() => setCapitalization(key)}
-                className={`flex-1 items-center rounded-md py-2 ${active ? 'bg-white' : ''}`}
-              >
-                <Text className={active ? 'text-sm font-semibold text-gray-900' : 'text-sm text-gray-500'}>
-                  {t(key === 'monthly' ? 'deposits.capitalizationMonthly' : 'deposits.capitalizationNone')}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <Segmented
+          value={capitalization}
+          options={[
+            { value: 'monthly', label: t('deposits.capitalizationMonthly') },
+            { value: 'none', label: t('deposits.capitalizationNone') },
+          ]}
+          onChange={setCapitalization}
+        />
+      </Field>
+
+      <Field label={t('deposits.dayCount')}>
+        <DayCountField value={dayCount} onChange={setDayCount} />
+        <Text className="mt-1 text-xs text-gray-400">{t('deposits.dayCountHint')}</Text>
       </Field>
 
       <DateField label={t('deposits.openedAt')} value={openedAt} onChange={setOpenedAt} />

@@ -1,35 +1,8 @@
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import * as schema from '../schema';
 import { accounts, categories, transactions } from '../schema';
-import { migrateWithForeignKeys } from '../pragmas';
-import { migrationsFolder, openTestSqlite } from './helpers/testDb';
+import { createDbBefore, upgrade } from './helpers/testDb';
 import { INTEREST_CATEGORY, INTEREST_CATEGORY_KEY } from '../interest';
 
-/** The migrations folder as it was before `tag`, to reach a database from an older app version. */
-function folderBefore(tag: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fnix-migrations-'));
-  fs.mkdirSync(path.join(dir, 'meta'));
-  const journal = JSON.parse(fs.readFileSync(path.join(migrationsFolder, 'meta', '_journal.json'), 'utf8'));
-  journal.entries = journal.entries.slice(0, journal.entries.findIndex((e: { tag: string }) => e.tag === tag));
-  fs.writeFileSync(path.join(dir, 'meta', '_journal.json'), JSON.stringify(journal));
-  for (const { tag: t } of journal.entries) fs.copyFileSync(path.join(migrationsFolder, `${t}.sql`), path.join(dir, `${t}.sql`));
-  return dir;
-}
-
-async function dbBeforeSystemKey() {
-  const db = drizzle(openTestSqlite(), { schema });
-  const folder = folderBefore('0003_category_system_key');
-  await migrateWithForeignKeys(db, () => migrate(db, { migrationsFolder: folder }));
-  fs.rmSync(folder, { recursive: true });
-  return db;
-}
-
-const upgrade = (db: Awaited<ReturnType<typeof dbBeforeSystemKey>>) =>
-  migrateWithForeignKeys(db, () => migrate(db, { migrationsFolder }));
+const dbBeforeSystemKey = () => createDbBefore('0003_category_system_key');
 
 const keyed = (db: Awaited<ReturnType<typeof dbBeforeSystemKey>>) =>
   db.select({ id: categories.id, systemKey: categories.systemKey }).from(categories).all().filter((c) => c.systemKey);

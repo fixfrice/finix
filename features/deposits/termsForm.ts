@@ -1,5 +1,6 @@
 import { toBasisPoints, toMinorUnits } from '../../lib/money';
 import type { DepositTermsInput } from '../../db/writes';
+import type { DayCount } from './interest';
 
 export type TermsFields = {
   rate: string;
@@ -9,6 +10,7 @@ export type TermsFields = {
   maturesAt: string | null;
   canWithdraw: boolean;
   minBalance: string;
+  dayCount: DayCount;
 };
 
 const MAX_RATE_BPS = 10_000; // 100 %
@@ -47,6 +49,6 @@ export function parseTerms(f: TermsFields): DepositTermsInput | string {
     if (minBalance < 0) return 'deposits.minBalanceInvalid';
   }
 
-  const { openedAt, maturesAt, capitalization, canWithdraw } = f;
-  return { openedAt, maturesAt, capitalization, accrualDay, canWithdraw, minBalance, annualRateBps };
+  const { openedAt, maturesAt, capitalization, canWithdraw, dayCount } = f;
+  return { openedAt, maturesAt, capitalization, accrualDay, canWithdraw, minBalance, dayCount, annualRateBps };
 }

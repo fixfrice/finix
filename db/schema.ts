@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { sqliteTable, sqliteView, integer, text, uniqueIndex, index, check } from 'drizzle-orm/sqlite-core';
+import type { DayCount } from '../features/deposits/interest';
 
 export const accounts = sqliteTable('accounts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -80,10 +81,13 @@ export const depositTerms = sqliteTable('deposit_terms', {
   accrualDay: integer('accrual_day').notNull(),
   canWithdraw: integer('can_withdraw', { mode: 'boolean' }).notNull().default(true),
   minBalance: integer('min_balance'),
+  // Days in the bank's year: a day earns balance × rate / dayCount.
+  dayCount: integer('day_count').$type<DayCount>().notNull().default(360),
 }, (table) => [
   check('deposit_terms_capitalization_check', sql`${table.capitalization} IN ('monthly', 'none')`),
   check('deposit_terms_accrual_day_check', sql`${table.accrualDay} BETWEEN 1 AND 31`),
   check('deposit_terms_min_balance_check', sql`${table.minBalance} >= 0`),
+  check('deposit_terms_day_count_check', sql`${table.dayCount} IN (360, 365)`),
 ]);
 
 export const depositRates = sqliteTable('deposit_rates', {

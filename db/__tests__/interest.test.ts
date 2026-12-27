@@ -26,7 +26,7 @@ async function setup() {
   const card = db.insert(accounts).values({ name: 'Card', type: 'card' }).returning().get();
   const deposit = db.insert(accounts).values({ name: 'Deposit', type: 'deposit' }).returning().get();
   db.insert(depositTerms)
-    .values({ accountId: deposit.id, openedAt: '2025-01-01', capitalization: 'monthly', accrualDay: 1 })
+    .values({ accountId: deposit.id, openedAt: '2025-01-01', capitalization: 'monthly', accrualDay: 1, dayCount: 365 })
     .run();
   db.insert(depositRates).values({ accountId: deposit.id, validFrom: '2025-01-01', annualRateBps: 1500 }).run();
   // Inserted directly: createTransaction would accrue up to TODAY.
@@ -338,7 +338,7 @@ describe('depositViolations', () => {
     const db = await createTestDb();
     const deposit = (name: string, openingBalance: number, terms?: { minBalance?: number; maturesAt?: string }) => {
       const { id } = db.insert(accounts).values({ name, type: 'deposit', openingBalance }).returning().get();
-      if (terms) db.insert(depositTerms).values({ accountId: id, openedAt: '2025-01-01', capitalization: 'none', accrualDay: 1, ...terms }).run();
+      if (terms) db.insert(depositTerms).values({ accountId: id, openedAt: '2025-01-01', capitalization: 'none', accrualDay: 1, dayCount: 365, ...terms }).run();
       return id;
     };
     const negative = deposit('Negative', -100);

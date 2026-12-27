@@ -1,13 +1,14 @@
 import { accrualPeriods, accrueInterest, earningBase, forecastToYearEnd, nextAccrual, planAccruals, rateOn, type AccrualTerms } from '../interest';
 
-// Expected values are Σ(balance × bps × days) / (10 000 × 365), rounded half-up, worked out by hand.
+// Expected values are Σ(balance × bps × days) / (10 000 × 365), rounded half-up, worked out by hand,
+// unless a test says 360.
 const MILLION = 100_000_000; // 1 000 000 ₸ in tiyn
 const rate15 = [{ validFrom: '2026-01-01', annualRateBps: 1500 }];
 const march = { start: '2026-03-01', end: '2026-03-31' }; // 30 days
 
 describe('accrueInterest', () => {
   it('1 000 000 ₸ at 15% for 30 days', () => {
-    expect(accrueInterest([{ date: '2026-03-01', amount: MILLION }], rate15, march)).toBe(1_232_877);
+    expect(accrueInterest([{ date: '2026-03-01', amount: MILLION }], rate15, march, 365)).toBe(1_232_877);
   });
 
   it('counts a mid-month top-up from the day it lands', () => {
@@ -15,7 +16,7 @@ describe('accrueInterest', () => {
       { date: '2026-03-01', amount: MILLION },
       { date: '2026-03-16', amount: MILLION },
     ];
-    expect(accrueInterest(events, rate15, march)).toBe(1_849_315);
+    expect(accrueInterest(events, rate15, march, 365)).toBe(1_849_315);
   });
 
   it('stops counting a withdrawal from the day it leaves', () => {
@@ -23,7 +24,7 @@ describe('accrueInterest', () => {
       { date: '2026-03-01', amount: 2 * MILLION },
       { date: '2026-03-11', amount: -MILLION },
     ];
-    expect(accrueInterest(events, rate15, march)).toBe(1_643_836);
+    expect(accrueInterest(events, rate15, march, 365)).toBe(1_643_836);
   });
 
   it('applies the rate in force on each day', () => {
@@ -31,23 +32,48 @@ describe('accrueInterest', () => {
       { validFrom: '2026-01-01', annualRateBps: 1500 },
       { validFrom: '2026-03-16', annualRateBps: 1000 },
     ];
-    expect(accrueInterest([{ date: '2026-03-01', amount: MILLION }], rates, march)).toBe(1_027_397);
+    expect(accrueInterest([{ date: '2026-03-01', amount: MILLION }], rates, march, 365)).toBe(1_027_397);
   });
 
   it('divides by 365 in a leap year too, so 29 February earns one more day', () => {
     const events = [{ date: '2027-01-01', amount: MILLION }];
     const rates = [{ validFrom: '2027-01-01', annualRateBps: 1500 }];
-    expect(accrueInterest(events, rates, { start: '2027-02-01', end: '2027-03-01' })).toBe(1_150_685);
-    expect(accrueInterest(events, rates, { start: '2028-02-01', end: '2028-03-01' })).toBe(1_191_781);
+    expect(accrueInterest(events, rates, { start: '2027-02-01', end: '2027-03-01' }, 365)).toBe(1_150_685);
+    expect(accrueInterest(events, rates, { start: '2028-02-01', end: '2028-03-01' }, 365)).toBe(1_191_781);
   });
 
   it('earns nothing on a zero or negative balance, or without a rate', () => {
-    expect(accrueInterest([{ date: '2026-03-01', amount: -MILLION }], rate15, march)).toBe(0);
-    expect(accrueInterest([{ date: '2026-03-01', amount: MILLION }], [], march)).toBe(0);
+    expect(accrueInterest([{ date: '2026-03-01', amount: -MILLION }], rate15, march, 365)).toBe(0);
+    expect(accrueInterest([{ date: '2026-03-01', amount: MILLION }], [], march, 365)).toBe(0);
   });
 });
 
-const terms: AccrualTerms = { openedAt: '2026-03-01', maturesAt: null, capitalization: 'monthly', accrualDay: 1 };
+describe('a 360-day year', () => {
+  const rate132 = [{ validFrom: '2026-01-01', annualRateBps: 1320 }];
+  const april = { start: '2026-04-01', end: '2026-05-01' };
+  const earned = (balance: number, period = april) => accrueInterest([{ date: '2026-04-01', amount: balance }], rate132, period, 360);
+
+  it('500 000 ₸ at 13,2% for 30 days is exactly 5 500 ₸', () => {
+    expect(earned(50_000_000)).toBe(550_000);
+  });
+
+  it('30 days with that interest capitalized bring 60,50 ₸ more', () => {
+    expect(earned(50_550_000)).toBe(556_050);
+  });
+
+  it('counts the days as they are: a month of 31 earns for 31, compounding', () => {
+    const plan = planAccruals(
+      { openedAt: '2026-04-01', maturesAt: null, capitalization: 'monthly', accrualDay: 1, dayCount: 360 },
+      rate132,
+      [{ date: '2026-04-01', amount: 50_000_000 }],
+      new Map(),
+      '2026-06-01'
+    );
+    expect(plan.map((a) => a.amount)).toEqual([550_000, 574_585]);
+  });
+});
+
+const terms: AccrualTerms = { openedAt: '2026-03-01', maturesAt: null, capitalization: 'monthly', accrualDay: 1, dayCount: 365 };
 
 describe('accrualPeriods', () => {
   it('starts at opening and returns only periods closed by the given day', () => {

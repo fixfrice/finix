@@ -8,6 +8,7 @@ const fields: TermsFields = {
   maturesAt: null,
   canWithdraw: true,
   minBalance: '',
+  dayCount: 360,
 };
 
 describe('parseRate', () => {
@@ -37,6 +38,7 @@ describe('parseTerms', () => {
       accrualDay: 14,
       canWithdraw: true,
       minBalance: null,
+      dayCount: 360,
       annualRateBps: 1550,
     });
   });
