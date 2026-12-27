@@ -161,6 +161,8 @@ export type NewTransactionInput = {
   accountId: number;
   toAccountId?: number | null;
   isUnplanned?: boolean;
+  /** A transfer out of a deposit handed over in cash. */
+  isCash?: boolean;
   note?: string | null;
 };
 
@@ -196,6 +198,7 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput, today: string):
       accountId: input.accountId,
       toAccountId: input.toAccountId ?? null,
       isUnplanned: input.isUnplanned ?? false,
+      isCash: input.isCash ?? false,
       note: input.note ?? null,
     }).returning({ id: transactions.id }).get().id;
   });
@@ -249,6 +252,7 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
           accountId: input.accountId,
           toAccountId: input.toAccountId ?? null,
           isUnplanned: input.isUnplanned ?? false,
+          isCash: input.isCash ?? false,
           note: input.note ?? null,
           edited: old.edited || (isDerived && input.amount !== old.amount),
         })
@@ -491,7 +495,7 @@ export type SaveImportInput = {
   accountId: number;
   fileName: string;
   period: { start: string; end: string };
-  rows: (Required<Omit<NewTransactionInput, 'isUnplanned'>> & {
+  rows: (Required<Omit<NewTransactionInput, 'isUnplanned' | 'isCash'>> & {
     importHash: string;
     /** The template's month this expense pays. */
     obligation: { recurringId: number; month: string } | null;

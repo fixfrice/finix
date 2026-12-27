@@ -7,17 +7,17 @@ import { formatMoney } from '../../../lib/money';
 import { formatFullDate } from '../../../shared/store/monthUtils';
 import type { WithdrawalPreview } from '../../deposits/withdrawal';
 
-type WithdrawalNoticeProps = { accountId: number; amount: number; date: string; today: string };
+type WithdrawalNoticeProps = { accountId: number; amount: number; date: string; isCash: boolean; today: string };
 
 /** What the withdrawal will cost, before it is made; nothing when it is free. */
-export default function WithdrawalNotice({ accountId, amount, date, today }: WithdrawalNoticeProps) {
+export default function WithdrawalNotice({ accountId, amount, date, isCash, today }: WithdrawalNoticeProps) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<WithdrawalPreview | null>(null);
 
   useEffect(() => {
     let stale = false;
     setPreview(null);
-    getWithdrawalPreview(getDb(), accountId, amount, date, today)
+    getWithdrawalPreview(getDb(), accountId, { amount, date, isCash }, today)
       .then((result) => {
         if (!stale) setPreview(result);
       })
@@ -25,7 +25,7 @@ export default function WithdrawalNotice({ accountId, amount, date, today }: Wit
     return () => {
       stale = true;
     };
-  }, [accountId, amount, date, today]);
+  }, [accountId, amount, date, isCash, today]);
 
   if (!preview || (preview.interestLost === 0 && preview.fee === 0)) return null;
   const { interestLost, fee, freeOn, balanceAfter } = preview;

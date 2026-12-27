@@ -259,6 +259,7 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
           placeholder={t('deposits.optional')}
           className={inputClass}
         />
+        <Text className="mt-1 text-xs text-gray-400">{t('deposits.feeHint')}</Text>
       </Field>
       {feeText.trim() ? (
         <Field label={t('deposits.feeFreeDays')}>

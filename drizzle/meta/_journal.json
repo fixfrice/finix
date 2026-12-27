@@ -71,6 +71,13 @@
       "when": 1798372313760,
       "tag": "0009_deposit_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798399825743,
+      "tag": "0010_cash_withdrawal",
+      "breakpoints": true
     }
   ]
 }

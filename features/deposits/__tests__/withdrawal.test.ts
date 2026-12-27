@@ -78,7 +78,7 @@ describe('burned interest', () => {
 describe('withdrawal fee', () => {
   const fee: AccrualTerms = { ...quarterly, forfeitsInterest: false, withdrawFeeBps: 95, feeFreeDays: 15 };
   const topUp: Movement = { date: '2026-02-10', amount: 10_000_000 };
-  const feeOf = (amount: number, date: string) => withdrawalCost(history([opened, topUp], fee), amount, date, date).fee;
+  const feeOf = (amount: number, date: string) => withdrawalCost(history([opened, topUp], fee), { amount, date, isCash: true }, date).fee;
 
   it('applies for 14 days after a top-up and is gone on the 15th', () => {
     const all = MILLION + 10_000_000;
@@ -87,19 +87,25 @@ describe('withdrawal fee', () => {
     expect(feeOf(all, '2026-02-25')).toBe(0);
   });
 
+  it('is charged on cash only: a transfer to an own account is free', () => {
+    const cost = (isCash: boolean) => withdrawalCost(history([opened], fee), { amount: 10_000_000, date: '2026-01-05', isCash }, '2026-01-05').fee;
+    expect(cost(true)).toBe(95_000);
+    expect(cost(false)).toBe(0);
+  });
+
   it('takes older money first', () => {
     expect(feeOf(MILLION, '2026-02-11')).toBe(0);
   });
 
   it('applies to a new deposit withdrawn at once, half-up to a tiyn', () => {
-    expect(withdrawalCost(history([opened], fee), 10_000_000, '2026-01-05', '2026-01-05').fee).toBe(0 + 95_000);
-    expect(withdrawalCost(history([opened], fee), 100, '2026-01-05', '2026-01-05').fee).toBe(1);
+    expect(withdrawalCost(history([opened], fee), { amount: 10_000_000, date: '2026-01-05', isCash: true }, '2026-01-05').fee).toBe(0 + 95_000);
+    expect(withdrawalCost(history([opened], fee), { amount: 100, date: '2026-01-05', isCash: true }, '2026-01-05').fee).toBe(1);
   });
 });
 
 describe('withdrawalCost', () => {
   it('counts paid and unpaid interest and names the next free day', () => {
-    expect(withdrawalCost(history(), 10_000_000, '2026-03-11', '2026-03-11')).toEqual({
+    expect(withdrawalCost(history(), { amount: 10_000_000, date: '2026-03-11', isCash: false }, '2026-03-11')).toEqual({
       interestLost: (59 + 10) * DAY,
       fee: 0,
       freeOn: '2026-04-01',
@@ -108,7 +114,7 @@ describe('withdrawalCost', () => {
   });
 
   it('costs nothing on the renewal day', () => {
-    expect(withdrawalCost(history(), 10_000_000, '2026-04-01', '2026-04-01')).toEqual({
+    expect(withdrawalCost(history(), { amount: 10_000_000, date: '2026-04-01', isCash: false }, '2026-04-01')).toEqual({
       interestLost: 0,
       fee: 0,
       freeOn: null,
@@ -118,16 +124,16 @@ describe('withdrawalCost', () => {
 
   it('for a day in the past, leaves the balance as the recomputation will', () => {
     // On 15 March; the withdrawal of 11 February burns January and 10 days, February then pays 18 days.
-    const preview = withdrawalCost(history(), MILLION / 2, '2026-02-11', '2026-03-15');
+    const preview = withdrawalCost(history(), { amount: MILLION / 2, date: '2026-02-11', isCash: false }, '2026-03-15');
     expect(preview.interestLost).toBe(41 * DAY);
     expect(preview.balanceAfter).toBe(MILLION / 2 + (18 * DAY) / 2);
   });
 
   it('for a day ahead, counts the interest paid by then', () => {
-    expect(withdrawalCost(history(), 1, '2026-03-11', '2026-01-20').interestLost).toBe(69 * DAY);
+    expect(withdrawalCost(history(), { amount: 1, date: '2026-03-11', isCash: false }, '2026-01-20').interestLost).toBe(69 * DAY);
   });
 
   it('finds nothing left to burn after another withdrawal of the same day', () => {
-    expect(withdrawalCost(history([opened, out('2026-03-11', 1)]), 1, '2026-03-11', '2026-03-11').interestLost).toBe(0);
+    expect(withdrawalCost(history([opened, out('2026-03-11', 1)]), { amount: 1, date: '2026-03-11', isCash: false }, '2026-03-11').interestLost).toBe(0);
   });
 });

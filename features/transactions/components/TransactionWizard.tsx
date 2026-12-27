@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { categoryUsage, getAccountsWithBalances, getCategories, lastUsedAccounts } from '../../../db/queries';
+import { categoryUsage, getAccountsWithBalances, getCategories, getDepositTerms, lastUsedAccounts } from '../../../db/queries';
 import { createCategory, type NewTransactionInput } from '../../../db/writes';
 import { formatMoney } from '../../../lib/money';
 import PrimaryButton from '../../../shared/components/PrimaryButton';
@@ -60,14 +60,15 @@ async function loadWizardData() {
   const db = getDb();
   const today = currentDate();
   const since = shiftDays(today, -USAGE_DAYS);
-  const [accounts, categories, lastUsed, expense, income] = await Promise.all([
+  const [accounts, categories, deposits, lastUsed, expense, income] = await Promise.all([
     getAccountsWithBalances(db),
     getCategories(db),
+    getDepositTerms(db),
     lastUsedAccounts(db),
     categoryUsage(db, 'expense', since),
     categoryUsage(db, 'income', since),
   ]);
-  return { today, accounts, categories, lastUsed, usage: { expense, income } };
+  return { today, accounts, categories, deposits, lastUsed, usage: { expense, income } };
 }
 
 type WizardData = Awaited<ReturnType<typeof loadWizardData>>;
@@ -133,7 +134,7 @@ function AccountTiles({ accounts, selectedId, onSelect }: { accounts: Account[];
 function WizardSteps({ preset, onSubmit, onClose, filing, data }: TransactionWizardProps & { data: WizardData }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { today, accounts, lastUsed, usage } = data;
+  const { today, accounts, deposits, lastUsed, usage } = data;
   const [state, dispatch] = useReducer(wizardReducer, { preset, lastUsed, accounts, today }, initWizard);
   const [categories, setCategories] = useState(data.categories);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -240,7 +241,7 @@ function WizardSteps({ preset, onSubmit, onClose, filing, data }: TransactionWiz
   const amount = parseAmount(state.amountText);
   const withdrawalNotice =
     !filing && type !== 'income' && amount != null && accounts.some((a) => a.id === accountId && a.type === 'deposit') ? (
-      <WithdrawalNotice accountId={accountId!} amount={amount} date={date} today={today} />
+      <WithdrawalNotice accountId={accountId!} amount={amount} date={date} isCash={type === 'transfer' && state.isCash} today={today} />
     ) : null;
   const errorLine = error ? <Text className="text-center text-base text-red-600">{error}</Text> : null;
 
@@ -263,6 +264,16 @@ function WizardSteps({ preset, onSubmit, onClose, filing, data }: TransactionWiz
         <Text className="text-center text-base text-gray-500">{t('transactions.secondAccountNeeded')}</Text>
       ) : accountId != null && accountId === toAccountId ? (
         <Text className="text-center text-red-600">{t('transactions.sameAccountError')}</Text>
+      ) : null}
+      {!filing && accountId != null && (deposits.get(accountId)?.withdrawFeeBps ?? 0) > 0 ? (
+        <View className="flex-row justify-center">
+          <Chip
+            icon={state.isCash ? 'checkmark-circle' : 'cash-outline'}
+            label={t('transactions.inCash')}
+            active={state.isCash}
+            onPress={() => dispatch({ type: 'toggleCash' })}
+          />
+        </View>
       ) : null}
       {withdrawalNotice}
       {errorLine}

@@ -32,6 +32,7 @@ export type WizardState = {
   categories: CategoryChoice;
   date: string;
   isUnplanned: boolean;
+  isCash: boolean;
 };
 
 export type WizardAction =
@@ -42,6 +43,7 @@ export type WizardAction =
   | { type: 'pickCategory'; id: number }
   | { type: 'setDate'; date: string }
   | { type: 'toggleUnplanned' }
+  | { type: 'toggleCash' }
   | { type: 'openAccount' }
   | { type: 'next' }
   | { type: 'back' };
@@ -81,6 +83,7 @@ export function initWizard({ preset = {}, lastUsed, accounts, today }: WizardDef
     categories: NO_CATEGORY,
     date: preset.date ?? today,
     isUnplanned: false,
+    isCash: false,
   };
   return { ...state, step: wizardSteps(state)[0] };
 }
@@ -101,7 +104,8 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case 'pickType':
       return move({ ...state, type: action.value }, 1);
     case 'pickAccount': {
-      const picked = withAccounts(state, { accountId: action.id });
+      // «In cash» was said about the previous account.
+      const picked = withAccounts({ ...state, isCash: false }, { accountId: action.id });
       return state.type === 'transfer' ? picked : move(picked, 1);
     }
     case 'pickToAccount':
@@ -112,6 +116,8 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       return { ...state, date: action.date };
     case 'toggleUnplanned':
       return { ...state, isUnplanned: !state.isUnplanned };
+    case 'toggleCash':
+      return { ...state, isCash: !state.isCash };
     case 'openAccount':
       return { ...state, step: 'account' };
     case 'next':
@@ -173,6 +179,7 @@ export function toTransactionInput(state: WizardState): NewTransactionInput | nu
     toAccountId,
     categoryId,
     isUnplanned: type === 'expense' && state.isUnplanned,
+    isCash: type === 'transfer' && state.isCash,
   };
 }
 

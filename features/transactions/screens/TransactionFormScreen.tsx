@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { getDb } from '../../../db/client';
 import { categories as categoriesTable, transactions } from '../../../db/schema';
-import { DERIVED_SOURCES, getAccountsWithBalances, getCategories } from '../../../db/queries';
+import { DERIVED_SOURCES, getAccountsWithBalances, getCategories, getDepositTerms } from '../../../db/queries';
 import {
   updateTransaction,
   deleteTransaction,
@@ -39,6 +39,8 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   const [categoryChoice, setCategoryChoice] = useState(NO_CATEGORY);
   const [note, setNote] = useState('');
   const [isUnplanned, setIsUnplanned] = useState(false);
+  const [isCash, setIsCash] = useState(false);
+  const [feeAccounts, setFeeAccounts] = useState(new Set<number>());
   const [showMore, setShowMore] = useState(false);
   // Written by the app from a deposit's terms: only the amount and note can be corrected.
   const [derived, setDerived] = useState<'interest' | 'cost' | null>(null);
@@ -53,7 +55,8 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
 
   useEffect(() => {
     (async () => {
-      const [acc, cat] = await Promise.all([getAccountsWithBalances(getDb()), getCategories(getDb())]);
+      const [acc, cat, deposits] = await Promise.all([getAccountsWithBalances(getDb()), getCategories(getDb()), getDepositTerms(getDb())]);
+      setFeeAccounts(new Set([...deposits.values()].filter((d) => d.withdrawFeeBps > 0).map((d) => d.accountId)));
       setAccounts(acc);
       setCategories(cat);
 
@@ -72,6 +75,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         setCategoryChoice(initialChoice(tx, categoryType));
         setNote(tx.note ?? '');
         setIsUnplanned(tx.isUnplanned);
+        setIsCash(tx.isCash);
         if (DERIVED_SOURCES.includes(tx.source)) setDerived(tx.source === 'interest' ? 'interest' : 'cost');
         setIsRefund(tx.amount < 0);
       }
@@ -82,6 +86,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   const categoryType = type === 'income' ? 'income' : 'expense';
   const categoryId = categoryFor(categoryChoice, type);
   const categoryOptions = categories.filter((c) => c.type === categoryType);
+  const canBeCash = type === 'transfer' && accountId != null && feeAccounts.has(accountId);
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }));
 
   const handleCreateCategory = async (name: string): Promise<number> => {
@@ -132,6 +137,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         toAccountId: type === 'transfer' ? toAccountId : null,
         categoryId,
         isUnplanned: type === 'expense' ? isUnplanned : false,
+        isCash: canBeCash && isCash,
         note: note.trim() || null,
       };
       await updateTransaction(getDb(), id, input, currentDate());
@@ -216,6 +222,12 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
                 placeholder={t('transactions.account')}
                 onChange={setToAccountId}
               />
+              {canBeCash ? (
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-sm text-gray-700">{t('transactions.inCash')}</Text>
+                  <Switch value={isCash} onValueChange={setIsCash} />
+                </View>
+              ) : null}
             </>
           ) : (
             <>

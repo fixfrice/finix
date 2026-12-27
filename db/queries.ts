@@ -16,12 +16,12 @@ import {
 } from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
 import type { ImportContext, Target } from '../features/import/plan';
-import { withdrawalCost, type WithdrawalPreview } from '../features/deposits/withdrawal';
+import { withdrawalCost, type Withdrawal, type WithdrawalPreview } from '../features/deposits/withdrawal';
 import { shiftDays, shiftMonth } from '../shared/store/monthUtils';
 import type { DateRange } from '../shared/store/period';
 import { readSavingsSettings } from './savingsSettings';
 import { cushionPlan, liquidAmount, type CushionPlan } from '../features/deposits/cushion';
-import { costKey, forecastToYearEnd, nextAccrual, rateOn, recentTopUps, type Movement } from '../features/deposits/interest';
+import { costKey, forecastToYearEnd, nextAccrual, rateOn, type Movement } from '../features/deposits/interest';
 import { upcomingEnds, type DepositEnd } from '../features/deposits/reminders';
 import { yieldComparison } from '../features/deposits/yield';
 
@@ -445,7 +445,7 @@ export function depositHistory(db: Db, terms: Terms) {
       existing.costs.set(costKey({ withdrawalId: row.withdrawalId!, kind: row.source }), row);
     } else {
       const amount = signedEffectOnAccount(row, accountId);
-      movements.push(amount < 0 ? { date: row.date, amount, withdrawalId: row.id } : { date: row.date, amount });
+      movements.push(amount < 0 ? { date: row.date, amount, withdrawalId: row.id, isCash: row.isCash } : { date: row.date, amount });
     }
   }
   if (account?.openingBalance) movements.push({ date: terms.openedAt, amount: account.openingBalance });
@@ -502,8 +502,7 @@ export async function getCushion(db: Db, today: string): Promise<Cushion> {
   const byAccount = await getDepositTerms(db);
   const liquid = (await getAccountsWithBalances(db)).map(({ id, type, balance }) => {
     const terms = type === 'deposit' ? (byAccount.get(id) ?? null) : null;
-    const recent = terms?.withdrawFeeBps ? recentTopUps(terms, depositHistory(db, terms).movements, today) : 0;
-    return { accountId: id, available: liquidAmount(balance ?? 0, terms, recent, today) };
+    return { accountId: id, available: liquidAmount(balance ?? 0, terms, today) };
   });
   const total = liquid.reduce((sum, a) => sum + a.available, 0);
   const richest = liquid.reduce<Cushion['source']>((best, a) => (a.available > (best?.available ?? 0) ? a : best), null);
@@ -525,10 +524,10 @@ function projections(db: Db, terms: Terms, today: string) {
   };
 }
 
-/** What taking `amount` out of the deposit on `date` would cost; null for a deposit without terms. */
-export async function getWithdrawalPreview(db: Db, accountId: number, amount: number, date: string, today: string): Promise<WithdrawalPreview | null> {
+/** What a withdrawal from the deposit would cost; null for a deposit without terms. */
+export async function getWithdrawalPreview(db: Db, accountId: number, withdrawal: Withdrawal, today: string): Promise<WithdrawalPreview | null> {
   const terms = db.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get();
-  return terms ? withdrawalCost(depositHistory(db, terms), amount, date, today) : null;
+  return terms ? withdrawalCost(depositHistory(db, terms), withdrawal, today) : null;
 }
 
 export async function getDepositDetails(db: Db, accountId: number, today: string) {

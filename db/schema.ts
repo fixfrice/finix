@@ -64,6 +64,8 @@ export const transactions = sqliteTable('transactions', {
   // Both are also set on a hand-entered row that a statement row was recognised in; its source stays 'manual'.
   importBatchId: integer('import_batch_id').references(() => importBatches.id),
   importHash: text('import_hash'),
+  // Taken from a deposit as cash: only then does the bank's withdrawal fee apply.
+  isCash: integer('is_cash', { mode: 'boolean' }).notNull().default(false),
   // What an early withdrawal cost the deposit ('interest_loss', 'withdrawal_fee'): goes away with the withdrawal.
   withdrawalId: integer('withdrawal_id').references((): AnySQLiteColumn => transactions.id, { onDelete: 'cascade' }),
 }, (table) => ({
@@ -93,7 +95,7 @@ export const depositTerms = sqliteTable('deposit_terms', {
   // A withdrawal between renewals burns the interest of the current term.
   forfeitsInterest: integer('forfeits_interest', { mode: 'boolean' }).notNull().default(false),
   withdrawFeeBps: integer('withdraw_fee_bps').notNull().default(0),
-  // The fee is taken from money topped up less than this many days ago.
+  // Charged on cash only. The fee is taken from money topped up less than this many days ago.
   feeFreeDays: integer('fee_free_days').notNull().default(0),
   minOpeningAmount: integer('min_opening_amount'),
 }, (table) => [

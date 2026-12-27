@@ -1,18 +1,19 @@
 import type { AccrualTerms } from './interest';
 
-type LiquidityTerms = Pick<AccrualTerms, 'maturesAt' | 'forfeitsInterest' | 'withdrawFeeBps'> & {
+type LiquidityTerms = Pick<AccrualTerms, 'maturesAt' | 'forfeitsInterest'> & {
   canWithdraw: boolean;
   minBalance: number | null;
 };
 
 /**
  * What can be taken from an account at once and for free. `terms` is null for cash, a card (its
- * debt counts against the rest) and a deposit without terms. `recent` is money still under the fee.
+ * debt counts against the rest) and a deposit without terms. The fee does not matter: a transfer
+ * to the user's own card avoids it.
  */
-export function liquidAmount(balance: number, terms: LiquidityTerms | null, recent: number, today: string): number {
+export function liquidAmount(balance: number, terms: LiquidityTerms | null, today: string): number {
   if (!terms || (terms.maturesAt != null && today >= terms.maturesAt)) return balance;
   if (!terms.canWithdraw || terms.forfeitsInterest) return 0;
-  return Math.max(0, balance - (terms.minBalance ?? 0) - (terms.withdrawFeeBps ? recent : 0));
+  return Math.max(0, balance - (terms.minBalance ?? 0));
 }
 
 export type CushionPlan = {

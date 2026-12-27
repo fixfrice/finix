@@ -22,9 +22,11 @@ export type WithdrawalPreview = {
 // Sorts after the real withdrawals of the same day, as the new row will.
 const TRIAL_ID = Number.MAX_SAFE_INTEGER;
 
-/** What withdrawing `amount` on `date` costs: a trial run of the plan that later writes the costs. */
-export function withdrawalCost({ terms, rates, movements, existing }: DepositHistory, amount: number, date: string, today: string): WithdrawalPreview {
-  const withdrawn = [...movements, { date, amount: -amount, withdrawalId: TRIAL_ID }];
+export type Withdrawal = { amount: number; date: string; isCash: boolean };
+
+/** What a withdrawal costs: a trial run of the plan that later writes the costs. */
+export function withdrawalCost({ terms, rates, movements, existing }: DepositHistory, { amount, date, isCash }: Withdrawal, today: string): WithdrawalPreview {
+  const withdrawn = [...movements, { date, amount: -amount, withdrawalId: TRIAL_ID, isCash }];
   const plan = planDeposit(terms, rates, withdrawn, existing, date > today ? date : today);
   const costOf = (kind: 'interest_loss' | 'withdrawal_fee') =>
     plan.costs.find((c) => c.withdrawalId === TRIAL_ID && c.kind === kind)?.amount;

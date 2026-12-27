@@ -46,6 +46,7 @@ describe('steps', () => {
       toAccountId: null,
       categoryId: FOOD,
       isUnplanned: false,
+      isCash: false,
     });
   });
 
@@ -195,5 +196,18 @@ describe('suggested amount', () => {
     const state = start({ type: 'transfer', accountId: CARD, toAccountId: DEPOSIT, suggestedAmount: 150_050 });
     expect(state).toMatchObject({ step: 'amount', amountText: '1500,5' });
     expect(toTransactionInput(state)).toMatchObject({ amount: 150_050, accountId: CARD, toAccountId: DEPOSIT });
+  });
+});
+
+describe('in cash', () => {
+  const withdrawal = () => run(start({ type: 'transfer', accountId: DEPOSIT, toAccountId: CASH }), amount('100'), next);
+
+  it('is off, even for a transfer to a cash account, until switched on', () => {
+    expect(toTransactionInput(withdrawal())).toMatchObject({ isCash: false });
+    expect(toTransactionInput(run(withdrawal(), { type: 'toggleCash' }))).toMatchObject({ isCash: true });
+  });
+
+  it('is forgotten when another account is picked', () => {
+    expect(toTransactionInput(run(withdrawal(), { type: 'toggleCash' }, { type: 'pickAccount', id: CARD }))).toMatchObject({ isCash: false });
   });
 });

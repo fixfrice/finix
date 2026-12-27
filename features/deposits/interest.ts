@@ -4,8 +4,8 @@
 import { cycleStart, dayInMonth, fromDay, toDay } from './schedule';
 
 export type BalanceEvent = { date: string; amount: number };
-/** What moved the deposit, without interest and withdrawal costs. `withdrawalId` marks money taken out. */
-export type Movement = BalanceEvent & { withdrawalId?: number };
+/** What moved the deposit, without interest and withdrawal costs. `withdrawalId` marks money taken out, `isCash` in cash. */
+export type Movement = BalanceEvent & { withdrawalId?: number; isCash?: boolean };
 export type Rate = { validFrom: string; annualRateBps: number };
 /** Days in the bank's year; the days of a period are always counted as they are. */
 export type DayCount = 360 | 365;
@@ -146,17 +146,12 @@ function periodInterest(terms: AccrualTerms, rates: Rate[], movements: Movement[
   return accrueInterest(earningBase(terms.capitalization, [...movements, ...costs], paid), rates, period, terms.dayCount, burned);
 }
 
-/** Money topped up too recently to leave without the fee. */
-export function recentTopUps(terms: Pick<AccrualTerms, 'feeFreeDays'>, movements: Movement[], date: string): number {
-  const day = toDay(date);
-  return movements
-    .filter((m) => m.amount > 0 && m.date <= date && day - toDay(m.date) < (terms.feeFreeDays ?? 0))
-    .reduce((sum, m) => sum + m.amount, 0);
-}
-
-/** The part of a withdrawal the fee applies to: what older money does not cover. */
+/** The part of a cash withdrawal the fee applies to: money topped up recently, once older money runs out. */
 function feeBase(terms: AccrualTerms, movements: Movement[], withdrawal: BalanceEvent, balance: number): number {
-  const recent = recentTopUps(terms, movements, withdrawal.date);
+  const day = toDay(withdrawal.date);
+  const recent = movements
+    .filter((m) => m.amount > 0 && m.date <= withdrawal.date && day - toDay(m.date) < (terms.feeFreeDays ?? 0))
+    .reduce((sum, m) => sum + m.amount, 0);
   const older = Math.max(0, balance - recent);
   return Math.min(recent, Math.max(0, -withdrawal.amount - older));
 }
@@ -214,12 +209,12 @@ export function planDeposit(
   };
 
   const settle = (index: number) => {
-    const { date, amount, withdrawalId } = withdrawals[index];
+    const { date, amount, withdrawalId, isCash } = withdrawals[index];
     if (burnsInterest(terms, date)) {
       charge(withdrawalId!, 'interest_loss', date, burnedBy(date));
       burnedUntil = date;
     }
-    if (terms.withdrawFeeBps && !(terms.maturesAt != null && date >= terms.maturesAt)) {
+    if (isCash && terms.withdrawFeeBps && !(terms.maturesAt != null && date >= terms.maturesAt)) {
       const before = movements.filter((m) => m.date <= date && (m.withdrawalId == null || withdrawals.indexOf(m) < index));
       const balance = [...before, ...plan.paid, ...plan.charged].reduce((sum, e) => sum + e.amount, 0);
       const base = feeBase(terms, movements, { date, amount }, balance);

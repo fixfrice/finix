@@ -40,8 +40,8 @@ async function setup(terms: Partial<NewDepositInput> = {}) {
   const db = await createTestDb();
   const card = db.insert(accounts).values({ name: 'Card', type: 'card' }).returning().get().id;
   const deposit = await createDeposit(db, { ...quarterly, ...terms, initial: { amount: MILLION, fromAccountId: card } }, TODAY);
-  const withdraw = (amount: number, date = TODAY) =>
-    createTransaction(db, { date, amount, type: 'transfer', accountId: deposit, toAccountId: card }, TODAY);
+  const withdraw = (amount: number, date = TODAY, isCash = false) =>
+    createTransaction(db, { date, amount, type: 'transfer', accountId: deposit, toAccountId: card, isCash }, TODAY);
   return { db, card, deposit, withdraw };
 }
 
@@ -52,7 +52,7 @@ const balanceOf = async (db: Db, id: number) => (await getAccountsWithBalances(d
 describe('withdrawal costs', () => {
   it('are written with the withdrawal as expenses of the deposit', async () => {
     const { db, deposit, withdraw } = await setup({ withdrawFeeBps: 100, feeFreeDays: 90 });
-    const id = await withdraw(MILLION / 2);
+    const id = await withdraw(MILLION / 2, TODAY, true);
 
     const category = db.select().from(categories).where(eq(categories.systemKey, LOSS_CATEGORY_KEY)).get()!;
     const shared = { type: 'expense', accountId: deposit, withdrawalId: id, date: TODAY, categoryId: category.id };
@@ -86,6 +86,19 @@ describe('withdrawal costs', () => {
     expect(costsOf(db)).toMatchObject([{ date: '2026-02-10', amount: 31 * DAY }]);
 
     await updateTransaction(db, id, { ...edit, accountId: card, toAccountId: deposit }, TODAY);
+    expect(costsOf(db)).toEqual([]);
+  });
+
+  it('include the fee only while the withdrawal is in cash', async () => {
+    const { db, card, deposit, withdraw } = await setup({ forfeitsInterest: false, withdrawFeeBps: 100, feeFreeDays: 90 });
+    const id = await withdraw(MILLION / 2);
+    expect(costsOf(db)).toEqual([]);
+
+    const edit = { date: TODAY, amount: MILLION / 2, type: 'transfer' as const, accountId: deposit, toAccountId: card };
+    await updateTransaction(db, id, { ...edit, isCash: true }, TODAY);
+    // The paid interest is older money, so it leaves without the fee.
+    expect(costsOf(db)).toMatchObject([{ source: 'withdrawal_fee', amount: (MILLION / 2 - 59 * DAY) / 100 }]);
+    await updateTransaction(db, id, edit, TODAY);
     expect(costsOf(db)).toEqual([]);
   });
 
@@ -220,8 +233,8 @@ describe('getWithdrawalPreview', () => {
   it.each(['2026-02-10', TODAY])('on %s foresees the balance the write then leaves', async (date) => {
     const { db, deposit, withdraw } = await setup({ capitalization: 'monthly', withdrawFeeBps: 95, feeFreeDays: 90 });
     await withdraw(5_000_000, '2026-01-20');
-    const preview = await getWithdrawalPreview(db, deposit, MILLION / 4, date, TODAY);
-    const id = await withdraw(MILLION / 4, date);
+    const preview = await getWithdrawalPreview(db, deposit, { amount: MILLION / 4, date, isCash: true }, TODAY);
+    const id = await withdraw(MILLION / 4, date, true);
 
     expect(preview!.balanceAfter).toBe(await balanceOf(db, deposit));
     expect(preview!.fee).toBe(costsOf(db).find((c) => c.withdrawalId === id && c.source === 'withdrawal_fee')?.amount);
@@ -231,6 +244,6 @@ describe('getWithdrawalPreview', () => {
   it('is null for a deposit without terms', async () => {
     const { db } = await setup();
     const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get().id;
-    expect(await getWithdrawalPreview(db, bare, 1, TODAY, TODAY)).toBeNull();
+    expect(await getWithdrawalPreview(db, bare, { amount: 1, date: TODAY, isCash: true }, TODAY)).toBeNull();
   });
 });
