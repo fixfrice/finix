@@ -17,6 +17,7 @@ describe('schema objects', () => {
       'merchant_rules',
       'recurring_expenses',
       'recurring_payments',
+      'savings_goals',
       'savings_settings',
       'sheets_settings',
       'transactions',

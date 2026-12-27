@@ -12,6 +12,7 @@ import m0007 from './0007_deposit_day_count.sql';
 import m0008 from './0008_card_last4.sql';
 import m0009 from './0009_deposit_analytics.sql';
 import m0010 from './0010_cash_withdrawal.sql';
+import m0011 from './0011_savings_goals.sql';
 
   export default {
     journal,
@@ -26,7 +27,8 @@ m0006,
 m0007,
 m0008,
 m0009,
-m0010
+m0010,
+m0011
     }
   }
   

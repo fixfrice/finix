@@ -186,6 +186,19 @@ export const savingsSettings = sqliteTable('savings_settings', {
   check('savings_settings_remind_days_before_check', sql`${table.remindDaysBefore} BETWEEN 0 AND 30`),
 ]);
 
+// Progress is the balance of the account, so an account serves one goal.
+export const savingsGoals = sqliteTable('savings_goals', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  targetAmount: integer('target_amount').notNull(),
+  targetDate: text('target_date').notNull(), // 'YYYY-MM-DD'
+  accountId: integer('account_id').notNull().references(() => accounts.id),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+}, (table) => [
+  uniqueIndex('savings_goals_account_unique').on(table.accountId),
+  check('savings_goals_target_amount_check', sql`${table.targetAmount} > 0`),
+]);
+
 // The view's DDL lives in a raw-SQL migration (CASE-based aggregation isn't
 // something the query builder should express for a view definition).
 // `.existing()` tells drizzle-kit not to try to manage/push this view itself —

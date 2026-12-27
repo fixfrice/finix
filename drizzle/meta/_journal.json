@@ -78,6 +78,13 @@
       "when": 1798399825743,
       "tag": "0010_cash_withdrawal",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798400934256,
+      "tag": "0011_savings_goals",
+      "breakpoints": true
     }
   ]
 }

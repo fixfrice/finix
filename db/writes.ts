@@ -12,6 +12,7 @@ import {
   recurringPayments,
   importBatches,
   merchantRules,
+  savingsGoals,
 } from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
@@ -502,6 +503,20 @@ export async function payRecurring(db: Db, recurringId: number, month: string, t
 export async function unpayRecurring(db: Db, recurringId: number, month: string, today: string): Promise<void> {
   const paid = paymentOf(db, recurringId, month);
   if (paid) await deleteTransaction(db, paid.transactionId, today);
+}
+
+export type GoalInput = { name: string; targetAmount: number; targetDate: string; accountId: number };
+
+export async function createGoal(db: Db, input: GoalInput): Promise<number> {
+  return db.insert(savingsGoals).values(input).returning({ id: savingsGoals.id }).get().id;
+}
+
+export async function updateGoal(db: Db, id: number, input: GoalInput): Promise<void> {
+  db.update(savingsGoals).set(input).where(eq(savingsGoals.id, id)).run();
+}
+
+export async function deleteGoal(db: Db, id: number): Promise<void> {
+  db.delete(savingsGoals).where(eq(savingsGoals.id, id)).run();
 }
 
 export type SaveImportInput = {

@@ -13,6 +13,7 @@ import {
   recurringPayments,
   importBatches,
   merchantRules,
+  savingsGoals,
 } from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
 import type { ImportContext, Target } from '../features/import/plan';
@@ -25,6 +26,7 @@ import { costKey, forecastToYearEnd, nextAccrual, rateOn, type Movement } from '
 import { upcomingEnds, type DepositEnd } from '../features/deposits/reminders';
 import { yieldComparison } from '../features/deposits/yield';
 import { forecastMonth, type CategorySpending, type MonthForecast } from '../features/insights/forecast';
+import { goalPlan } from '../features/insights/goals';
 import { findSubscriptions, type Subscription } from '../features/insights/subscriptions';
 import { growingCategories, type Growth } from '../features/insights/trends';
 
@@ -395,6 +397,20 @@ export async function getMonthForecast(db: Db, today: string): Promise<MonthFore
   const liquid = (await getLiquid(db, today)).reduce((sum, a) => sum + a.available, 0);
   const daily = expenses.map(({ date, amount }) => ({ date, spent: amount }));
   return forecastMonth({ liquid, categories: [...byCategory.values()], daily }, today);
+}
+
+export type Goal = Awaited<ReturnType<typeof getGoals>>[number];
+
+/** Savings goals with their progress, the nearest date first. */
+export async function getGoals(db: Db, today: string) {
+  return db
+    .select({ goal: savingsGoals, accountName: accounts.name, balance: accountBalances.balance })
+    .from(savingsGoals)
+    .innerJoin(accounts, eq(accounts.id, savingsGoals.accountId))
+    .leftJoin(accountBalances, eq(accountBalances.accountId, savingsGoals.accountId))
+    .orderBy(savingsGoals.targetDate, savingsGoals.id)
+    .all()
+    .map(({ goal, accountName, balance }) => ({ ...goal, accountName, plan: goalPlan(goal, balance ?? 0, today) }));
 }
 
 type TargetColumns = { type: 'income' | 'expense' | 'transfer'; categoryId: number | null };
