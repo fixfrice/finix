@@ -13,13 +13,17 @@ type CategoryGridProps = {
   onSelect: (id: number) => void;
   /** Creates a new category (of the form's current type) and returns its id; without it there is no «new» tile. */
   onCreate?: (name: string) => Promise<number>;
+  /** Four big tiles across the full width. */
+  large?: boolean;
 };
 
-export default function CategoryGrid({ categories, selectedId, onSelect, onCreate }: CategoryGridProps) {
+export default function CategoryGrid({ categories, selectedId, onSelect, onCreate, large }: CategoryGridProps) {
   const { t } = useTranslation();
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
+  const tileWidth = large ? '25%' : 72;
+  const iconSize = large ? 60 : 48;
 
   const handleCreate = async () => {
     const name = newName.trim();
@@ -36,11 +40,11 @@ export default function CategoryGrid({ categories, selectedId, onSelect, onCreat
   };
 
   return (
-    <View className="flex-row flex-wrap gap-3">
+    <View className={`flex-row flex-wrap ${large ? 'gap-y-5' : 'gap-3'}`}>
       {categories.map((c) => {
         const active = c.id === selectedId;
         return (
-          <TouchableOpacity key={c.id} onPress={() => onSelect(c.id)} className="items-center" style={{ width: 72 }}>
+          <TouchableOpacity key={c.id} onPress={() => onSelect(c.id)} className="items-center" style={{ width: tileWidth }}>
             <View
               className={`rounded-full ${active ? 'border-2 border-blue-500' : 'border-2 border-transparent'}`}
               style={{ padding: 2 }}
@@ -48,7 +52,7 @@ export default function CategoryGrid({ categories, selectedId, onSelect, onCreat
               <IconBadge
                 icon={(c.icon as IoniconName) ?? DEFAULT_CATEGORY_ICON}
                 color={c.color ?? DEFAULT_CATEGORY_COLOR}
-                size={48}
+                size={iconSize}
               />
             </View>
             <Text
@@ -62,8 +66,11 @@ export default function CategoryGrid({ categories, selectedId, onSelect, onCreat
       })}
 
       {onCreate ? (
-        <TouchableOpacity onPress={() => setShowCreate(true)} className="items-center" style={{ width: 72 }}>
-          <View className="h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-gray-300">
+        <TouchableOpacity onPress={() => setShowCreate(true)} className="items-center" style={{ width: tileWidth }}>
+          <View
+            className="items-center justify-center rounded-full border-2 border-dashed border-gray-300"
+            style={{ width: iconSize, height: iconSize, margin: 4 }}
+          >
             <Ionicons name="add" size={22} color="#94a3b8" />
           </View>
           <Text numberOfLines={1} className="mt-1 text-xs text-gray-500">

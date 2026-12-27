@@ -8,7 +8,7 @@ import { DECIMAL_SEPARATOR } from './numericKeypadInput';
 type TransactionType = NewTransactionInput['type'];
 type AccountPair = { accountId: number | null; toAccountId: number | null };
 
-export type WizardStep = 'amount' | 'account' | 'category' | 'details';
+export type WizardStep = 'amount' | 'account' | 'category';
 
 /** Known in advance: a step the preset answers in full is not shown. `amount` is in tiyn. */
 export type WizardPreset = {
@@ -22,14 +22,13 @@ export type WizardPreset = {
 export type WizardState = {
   step: WizardStep;
   asksAmount: boolean;
-  asksAccount: Record<TransactionType, boolean>;
+  asksAccount: Record<'income' | 'expense', boolean>;
   amountText: string;
   type: TransactionType;
   // Kept per type, so changing the type and changing it back loses nothing.
   accounts: Record<TransactionType, AccountPair>;
   categories: CategoryChoice;
   date: string;
-  note: string;
   isUnplanned: boolean;
 };
 
@@ -39,7 +38,8 @@ export type WizardAction =
   | { type: 'pickAccount'; id: number }
   | { type: 'pickToAccount'; id: number }
   | { type: 'pickCategory'; id: number }
-  | { type: 'setDetails'; details: Partial<Pick<WizardState, 'date' | 'note' | 'isUnplanned'>> }
+  | { type: 'setDate'; date: string }
+  | { type: 'toggleUnplanned' }
   | { type: 'openAccount' }
   | { type: 'next' }
   | { type: 'back' };
@@ -71,26 +71,24 @@ export function initWizard({ preset = {}, lastUsed, accounts, today }: WizardDef
     asksAccount: {
       income: pairs.income.accountId == null,
       expense: pairs.expense.accountId == null,
-      transfer: preset.accountId == null || preset.toAccountId == null,
     },
     amountText: preset.amount == null ? '' : String(toMajorUnits(preset.amount)).replace('.', DECIMAL_SEPARATOR),
     type: preset.type ?? 'expense',
     accounts: pairs,
     categories: NO_CATEGORY,
     date: preset.date ?? today,
-    note: '',
     isUnplanned: false,
   };
   return { ...state, step: wizardSteps(state)[0] };
 }
 
+/** The last step's answer completes the transaction: there is no confirmation after it. */
 export function wizardSteps(state: WizardState): WizardStep[] {
   const steps: WizardStep[] = [];
   if (state.asksAmount) steps.push('amount');
+  if (state.type === 'transfer') return [...steps, 'account'];
   if (state.asksAccount[state.type]) steps.push('account');
-  if (state.type !== 'transfer') steps.push('category');
-  steps.push('details');
-  return steps;
+  return [...steps, 'category'];
 }
 
 export function wizardReducer(state: WizardState, action: WizardAction): WizardState {
@@ -106,10 +104,11 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case 'pickToAccount':
       return withAccounts(state, { toAccountId: action.id });
     case 'pickCategory':
-      if (state.type === 'transfer') return state;
-      return move({ ...state, categories: pickCategory(state.categories, state.type, action.id) }, 1);
-    case 'setDetails':
-      return { ...state, ...action.details };
+      return { ...state, categories: pickCategory(state.categories, state.type, action.id) };
+    case 'setDate':
+      return { ...state, date: action.date };
+    case 'toggleUnplanned':
+      return { ...state, isUnplanned: !state.isUnplanned };
     case 'openAccount':
       return { ...state, step: 'account' };
     case 'next':
@@ -129,8 +128,6 @@ export function canAdvance(state: WizardState): boolean {
       return accountId != null && (state.type !== 'transfer' || (toAccountId != null && toAccountId !== accountId));
     case 'category':
       return categoryFor(state.categories, state.type) != null;
-    case 'details':
-      return false;
   }
 }
 
@@ -158,7 +155,7 @@ function parseAmount(text: string): number | null {
 
 /** The transaction to write, or null while something required is missing. */
 export function toTransactionInput(state: WizardState): NewTransactionInput | null {
-  const { type, date, note } = state;
+  const { type, date } = state;
   const amount = parseAmount(state.amountText);
   const { accountId, toAccountId } = state.accounts[type];
   const categoryId = categoryFor(state.categories, type);
@@ -172,7 +169,6 @@ export function toTransactionInput(state: WizardState): NewTransactionInput | nu
     toAccountId,
     categoryId,
     isUnplanned: type === 'expense' && state.isUnplanned,
-    note: note.trim() || null,
   };
 }
 

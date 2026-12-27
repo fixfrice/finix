@@ -26,3 +26,9 @@ export function appendKeypadInput(current: string, key: string): string {
   }
   return current + key;
 }
+
+/** "12500,5" → "12 500,5", with non-breaking spaces. */
+export function groupDigits(text: string): string {
+  const [whole, ...fraction] = text.split(DECIMAL_SEPARATOR);
+  return [whole.replace(/\B(?=(\d{3})+$)/g, '\u00a0'), ...fraction].join(DECIMAL_SEPARATOR);
+}

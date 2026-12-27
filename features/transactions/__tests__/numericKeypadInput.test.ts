@@ -1,4 +1,4 @@
-import { appendKeypadInput } from '../numericKeypadInput';
+import { appendKeypadInput, groupDigits } from '../numericKeypadInput';
 
 describe('appendKeypadInput', () => {
   it('appends a digit to an empty string', () => {
@@ -44,5 +44,17 @@ describe('appendKeypadInput', () => {
 
   it('backspace removes the comma itself when it is the last character', () => {
     expect(appendKeypadInput('5,', '⌫')).toBe('5');
+  });
+});
+
+describe('groupDigits', () => {
+  it.each([
+    ['', ''],
+    ['500', '500'],
+    ['2500', '2\u00a0500'],
+    ['1234567,05', '1\u00a0234\u00a0567,05'],
+    ['1000,', '1\u00a0000,'],
+  ])('groups %p', (text, grouped) => {
+    expect(groupDigits(text)).toBe(grouped);
   });
 });

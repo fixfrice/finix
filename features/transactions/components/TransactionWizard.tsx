@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
-import { BackHandler, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { BackHandler, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,9 +9,10 @@ import { getDb } from '../../../db/client';
 import { categoryUsage, getAccountsWithBalances, getCategories, lastUsedAccounts } from '../../../db/queries';
 import { createCategory, type NewTransactionInput } from '../../../db/writes';
 import { formatMoney } from '../../../lib/money';
-import SelectField from '../../../shared/components/SelectField';
+import PrimaryButton from '../../../shared/components/PrimaryButton';
 import { currentDate, formatDayLabel, fromIso, shiftDays, toIso } from '../../../shared/store/monthUtils';
 import type { IoniconName } from '../../../shared/theme/categoryPresets';
+import { palette } from '../../../shared/theme/colors';
 import { writeErrorText } from '../../../shared/writeErrorText';
 import {
   canAdvance,
@@ -20,29 +21,30 @@ import {
   toTransactionInput,
   wizardReducer,
   wizardSteps,
+  type WizardAction,
   type WizardPreset,
 } from '../wizard';
 import CategoryGrid from './CategoryGrid';
 import NumericKeypad from './NumericKeypad';
+import { groupDigits } from '../numericKeypadInput';
 
 const USAGE_DAYS = 90;
 
 const TYPES = [
-  { value: 'expense', label: 'transactions.typeExpense', icon: 'arrow-down' },
-  { value: 'income', label: 'transactions.typeIncome', icon: 'arrow-up' },
-  { value: 'transfer', label: 'transactions.typeTransfer', icon: 'swap-horizontal' },
-] as const satisfies { value: NewTransactionInput['type']; label: string; icon: IoniconName }[];
+  { value: 'expense', label: 'transactions.typeExpense', icon: 'arrow-down', color: palette.expense },
+  { value: 'income', label: 'transactions.typeIncome', icon: 'arrow-up', color: palette.income },
+  { value: 'transfer', label: 'transactions.typeTransfer', icon: 'swap-horizontal', color: palette.accent },
+] as const satisfies { value: NewTransactionInput['type']; label: string; icon: IoniconName; color: string }[];
 
 const STEP_TITLES = {
   amount: 'transactions.amount',
   account: 'transactions.account',
   category: 'transactions.category',
-  details: 'transactions.details',
 } as const;
 
 type TransactionWizardProps = {
   preset?: WizardPreset;
-  /** Writes the transaction and leaves the wizard; a rejection is shown on the last step. */
+  /** Writes the transaction and leaves the wizard; a rejection is shown and the choices stay. */
   onSubmit: (input: NewTransactionInput) => Promise<void>;
   onClose: () => void;
 };
@@ -81,29 +83,43 @@ export default function TransactionWizard(props: TransactionWizardProps) {
   return <WizardSteps {...props} data={data} />;
 }
 
-function PrimaryButton({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
+function Chip({ label, icon, active, disabled, onPress }: { label: string; icon: IoniconName; active?: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={disabled}
-      className={`items-center rounded-lg py-3 ${disabled ? 'bg-blue-300' : 'bg-blue-600'}`}
+      className={`h-11 flex-row items-center gap-2 rounded-full px-4 ${active ? 'bg-amber-100' : 'bg-gray-100'}`}
     >
-      <Text className="text-base font-semibold text-white">{label}</Text>
+      <Ionicons name={icon} size={18} color={active ? '#92400e' : '#374151'} />
+      <Text className={`text-sm font-medium ${active ? 'text-amber-800' : 'text-gray-700'}`}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
-function Chip({ label, icon, disabled, onPress }: { label: string; icon: IoniconName; disabled?: boolean; onPress: () => void }) {
+type Account = WizardData['accounts'][number];
+
+function AccountTiles({ accounts, selectedId, onSelect }: { accounts: Account[]; selectedId: number | null; onSelect: (id: number) => void }) {
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={disabled}
-      className="flex-row items-center gap-1.5 self-start rounded-full bg-gray-100 px-4 py-2"
-    >
-      <Ionicons name={icon} size={16} color="#374151" />
-      <Text className="text-sm text-gray-700">{label}</Text>
-      {disabled ? null : <Ionicons name="chevron-down" size={14} color="#6b7280" />}
-    </TouchableOpacity>
+    <View className="flex-row flex-wrap justify-between gap-y-3">
+      {accounts.map((a) => {
+        const active = a.id === selectedId;
+        return (
+          <TouchableOpacity
+            key={a.id}
+            onPress={() => onSelect(a.id)}
+            className={`rounded-2xl border-2 px-4 py-4 ${active ? 'border-blue-600 bg-blue-50' : 'border-gray-100 bg-gray-50'}`}
+            style={{ width: '48.5%' }}
+          >
+            <Text numberOfLines={1} className={`text-base font-semibold ${active ? 'text-blue-700' : 'text-gray-900'}`}>
+              {a.name}
+            </Text>
+            <Text numberOfLines={1} className="mt-1 text-sm text-gray-500">
+              {formatMoney(a.balance ?? 0)}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
   );
 }
 
@@ -114,13 +130,14 @@ function WizardSteps({ preset, onSubmit, onClose, data }: TransactionWizardProps
   const [state, dispatch] = useReducer(wizardReducer, { preset, lastUsed, accounts, today }, initWizard);
   const [categories, setCategories] = useState(data.categories);
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A ref, not state: it must stop a second tap that comes before the next render.
+  const saving = useRef(false);
 
   const { step, type, date } = state;
   const { accountId, toAccountId } = state.accounts[type];
   const isFirst = step === wizardSteps(state)[0];
-  const accountName = (id: number | null) => accounts.find((a) => a.id === id)?.name ?? '';
+  const ready = canAdvance(state);
 
   const goBack = useCallback(() => {
     setError(null);
@@ -138,98 +155,119 @@ function WizardSteps({ preset, onSubmit, onClose, data }: TransactionWizardProps
     }, [goBack])
   );
 
-  const handleSave = async () => {
-    const input = toTransactionInput(state);
+  /** Writes the transaction, first applying the tap that completes it, if there is one. */
+  const finish = async (lastTap?: WizardAction) => {
+    if (saving.current) return;
+    if (lastTap) dispatch(lastTap);
+    const input = toTransactionInput(lastTap ? wizardReducer(state, lastTap) : state);
     if (!input) return;
     setError(null);
-    setSaving(true);
+    saving.current = true;
     try {
-      // Stays disabled after success: a second tap while the screen closes would write a duplicate.
+      // Stays blocked after success: a tap while the screen closes would write a duplicate.
       await onSubmit(input);
     } catch (e) {
       setError(writeErrorText(e, t) ?? String(e));
-      setSaving(false);
+      saving.current = false;
     }
   };
 
-  const amountStep = () => (
-    <>
-      <NumericKeypad value={state.amountText} onChange={(text) => dispatch({ type: 'setAmount', text })} />
-      {preset?.type ? (
-        <PrimaryButton label={t('common.next')} disabled={!canAdvance(state)} onPress={() => dispatch({ type: 'next' })} />
-      ) : (
-        <View className="flex-row gap-2">
-          {TYPES.map(({ value, label, icon }) => (
-            <TouchableOpacity
-              key={value}
-              onPress={() => dispatch({ type: 'pickType', value })}
-              disabled={!canAdvance(state)}
-              className={`flex-1 items-center gap-1 rounded-xl py-4 ${canAdvance(state) ? 'bg-blue-600' : 'bg-blue-300'}`}
-            >
-              <Ionicons name={icon} size={22} color="#fff" />
-              <Text className="text-sm font-semibold text-white">{t(label)}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-    </>
-  );
-
-  const transferStep = () => {
-    const options = accounts.map((a) => ({ value: a.id, label: `${a.name} · ${formatMoney(a.balance ?? 0)}` }));
+  const amountStep = () => {
+    const dateLabel =
+      date === today
+        ? t('transactions.today')
+        : `${formatDayLabel(date)}${date.slice(0, 4) === today.slice(0, 4) ? '' : ` ${date.slice(0, 4)}`}`;
     return (
-      <>
-        <SelectField
-          label={t('transactions.fromAccount')}
-          value={accountId}
-          options={options}
-          placeholder={t('transactions.accountRequired')}
-          onChange={(id) => dispatch({ type: 'pickAccount', id })}
-        />
-        <SelectField
-          label={t('transactions.toAccount')}
-          value={toAccountId}
-          options={options}
-          placeholder={t('transactions.toAccountRequired')}
-          onChange={(id) => dispatch({ type: 'pickToAccount', id })}
-        />
-        {accountId != null && accountId === toAccountId ? (
-          <Text className="text-red-600">{t('transactions.sameAccountError')}</Text>
+      <View className="flex-1 gap-4 px-4">
+        {showDatePicker ? (
+          <DateTimePicker
+            value={fromIso(date)}
+            mode="date"
+            onValueChange={(_event, selected) => {
+              setShowDatePicker(false);
+              dispatch({ type: 'setDate', date: toIso(selected) });
+            }}
+            onDismiss={() => setShowDatePicker(false)}
+          />
         ) : null}
-        <PrimaryButton label={t('common.next')} disabled={!canAdvance(state)} onPress={() => dispatch({ type: 'next' })} />
-      </>
+
+        <NumericKeypad
+          fill
+          value={state.amountText}
+          onChange={(text) => dispatch({ type: 'setAmount', text })}
+          accessory={
+            <Chip
+              icon="calendar-outline"
+              label={dateLabel}
+              disabled={preset?.date != null}
+              onPress={() => setShowDatePicker(true)}
+            />
+          }
+        />
+
+        {preset?.type ? (
+          <PrimaryButton label={t('common.next')} disabled={!ready} onPress={() => dispatch({ type: 'next' })} />
+        ) : (
+          <View className="flex-row gap-2">
+            {TYPES.map(({ value, label, icon, color }) => (
+              <TouchableOpacity
+                key={value}
+                onPress={() => dispatch({ type: 'pickType', value })}
+                disabled={!ready}
+                className="h-20 flex-1 items-center justify-center gap-1 rounded-2xl"
+                style={{ backgroundColor: color, opacity: ready ? 1 : 0.35 }}
+              >
+                <Ionicons name={icon} size={24} color="#fff" />
+                <Text className="text-base font-semibold text-white">{t(label)}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </View>
     );
   };
 
-  const accountStep = () =>
-    accounts.length === 0 ? (
-      <Text className="text-center text-gray-500">{t('accounts.empty')}</Text>
-    ) : (
+  const amountTitle = (
+    <Text className="text-center text-4xl font-bold text-gray-900">{groupDigits(state.amountText)} ₸</Text>
+  );
+  const errorLine = error ? <Text className="text-center text-base text-red-600">{error}</Text> : null;
+
+  const transferStep = () => (
+    <>
+      {amountTitle}
       <View className="gap-2">
-        {accounts.map((a) => (
-          <TouchableOpacity
-            key={a.id}
-            onPress={() => dispatch({ type: 'pickAccount', id: a.id })}
-            className={`flex-row items-center justify-between rounded-xl border px-4 py-4 ${
-              a.id === accountId ? 'border-blue-600 bg-blue-50' : 'border-gray-200'
-            }`}
-          >
-            <Text className="text-base text-gray-900">{a.name}</Text>
-            <Text className="text-sm text-gray-500">{formatMoney(a.balance ?? 0)}</Text>
-          </TouchableOpacity>
-        ))}
+        <Text className="text-base font-medium text-gray-500">{t('transactions.fromAccount')}</Text>
+        <AccountTiles accounts={accounts} selectedId={accountId} onSelect={(id) => dispatch({ type: 'pickAccount', id })} />
       </View>
-    );
+      <View className="gap-2">
+        <Text className="text-base font-medium text-gray-500">{t('transactions.toAccount')}</Text>
+        <AccountTiles accounts={accounts} selectedId={toAccountId} onSelect={(id) => dispatch({ type: 'pickToAccount', id })} />
+      </View>
+      {accounts.length < 2 ? (
+        <Text className="text-center text-base text-gray-500">{t('transactions.secondAccountNeeded')}</Text>
+      ) : accountId != null && accountId === toAccountId ? (
+        <Text className="text-center text-red-600">{t('transactions.sameAccountError')}</Text>
+      ) : null}
+      {errorLine}
+    </>
+  );
+
+  const accountStep = () => (
+    <>
+      {amountTitle}
+      {accounts.length === 0 ? (
+        <Text className="text-center text-base text-gray-500">{t('accounts.empty')}</Text>
+      ) : (
+        <AccountTiles accounts={accounts} selectedId={accountId} onSelect={(id) => dispatch({ type: 'pickAccount', id })} />
+      )}
+    </>
+  );
 
   const categoryStep = (categoryType: 'income' | 'expense') => {
     const { frequent, rest } = splitByUsage(
       categories.filter((c) => c.type === categoryType),
       usage[categoryType]
     );
-    const grid = {
-      selectedId: state.categories[categoryType],
-      onSelect: (id: number) => dispatch({ type: 'pickCategory', id }),
-    };
     const handleCreate = async (name: string) => {
       const created = await createCategory(getDb(), { name, type: categoryType });
       setCategories(await getCategories(getDb()));
@@ -237,104 +275,39 @@ function WizardSteps({ preset, onSubmit, onClose, data }: TransactionWizardProps
     };
     return (
       <>
-        <Chip icon="wallet-outline" label={accountName(accountId)} onPress={() => dispatch({ type: 'openAccount' })} />
-        {frequent.length > 0 ? (
-          <View className="gap-2">
-            <Text className="text-sm text-gray-500">{t('transactions.frequentCategories')}</Text>
-            <CategoryGrid categories={frequent} {...grid} />
-          </View>
-        ) : null}
-        <View className="gap-2">
-          {frequent.length > 0 ? (
-            <Text className="text-sm text-gray-500">{t('transactions.otherCategories')}</Text>
-          ) : null}
-          <CategoryGrid categories={rest} {...grid} onCreate={handleCreate} />
-        </View>
-      </>
-    );
-  };
-
-  const detailsStep = () => {
-    const input = toTransactionInput(state);
-    const subject =
-      type === 'transfer'
-        ? `${accountName(accountId)} → ${accountName(toAccountId)}`
-        : `${categories.find((c) => c.id === input?.categoryId)?.name ?? ''} · ${accountName(accountId)}`;
-    const dateLabel =
-      date === today
-        ? t('transactions.today')
-        : `${formatDayLabel(date)}${date.slice(0, 4) === today.slice(0, 4) ? '' : ` ${date.slice(0, 4)}`}`;
-    return (
-      <>
-        <View className="items-center gap-1">
-          <Text className="text-sm text-gray-500">{t(TYPES.find((o) => o.value === type)!.label)}</Text>
-          <Text className="text-3xl font-bold text-gray-900">{formatMoney(input?.amount ?? 0)}</Text>
-          <Text className="text-center text-base text-gray-700">{subject}</Text>
-        </View>
-
-        <Chip
-          icon="calendar-outline"
-          label={dateLabel}
-          disabled={preset?.date != null}
-          onPress={() => setShowDatePicker(true)}
-        />
-        {showDatePicker ? (
-          <DateTimePicker
-            value={fromIso(date)}
-            mode="date"
-            onValueChange={(_event, selected) => {
-              setShowDatePicker(false);
-              dispatch({ type: 'setDetails', details: { date: toIso(selected) } });
-            }}
-            onDismiss={() => setShowDatePicker(false)}
+        {amountTitle}
+        <View className="flex-row flex-wrap justify-center gap-2">
+          <Chip
+            icon="wallet-outline"
+            label={accounts.find((a) => a.id === accountId)?.name ?? ''}
+            onPress={() => dispatch({ type: 'openAccount' })}
           />
-        ) : null}
-
-        <View>
-          <Text className="mb-1 text-sm text-gray-500">{t('transactions.note')}</Text>
-          <TextInput
-            value={state.note}
-            onChangeText={(note) => dispatch({ type: 'setDetails', details: { note } })}
-            placeholder={t('transactions.notePlaceholder')}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
-          />
-        </View>
-
-        {type === 'expense' ? (
-          <View className="flex-row items-center justify-between">
-            <Text className="text-sm text-gray-700">{t('transactions.unplanned')}</Text>
-            <Switch
-              value={state.isUnplanned}
-              onValueChange={(isUnplanned) => dispatch({ type: 'setDetails', details: { isUnplanned } })}
+          {categoryType === 'expense' ? (
+            <Chip
+              icon={state.isUnplanned ? 'checkmark-circle' : 'alert-circle-outline'}
+              label={t('transactions.unplannedShort')}
+              active={state.isUnplanned}
+              onPress={() => dispatch({ type: 'toggleUnplanned' })}
             />
-          </View>
-        ) : null}
-
-        {error ? <Text className="text-red-600">{error}</Text> : null}
-        <PrimaryButton label={t('common.save')} disabled={saving || !input} onPress={handleSave} />
+          ) : null}
+        </View>
+        {errorLine}
+        <CategoryGrid
+          large
+          categories={[...frequent, ...rest]}
+          selectedId={state.categories[categoryType]}
+          onSelect={(id) => finish({ type: 'pickCategory', id })}
+          onCreate={handleCreate}
+        />
       </>
     );
-  };
-
-  const content = () => {
-    switch (step) {
-      case 'amount':
-        return amountStep();
-      case 'account':
-        return type === 'transfer' ? transferStep() : accountStep();
-      case 'category':
-        return type === 'transfer' ? null : categoryStep(type);
-      case 'details':
-        return detailsStep();
-    }
   };
 
   return (
-    <View className="flex-1 bg-white" style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-white" style={{ paddingTop: insets.top, paddingBottom: 16 }}>
       <View className="h-14 flex-row items-center px-2">
         <TouchableOpacity
           onPress={goBack}
-          disabled={saving}
           accessibilityLabel={isFirst ? t('common.close') : t('common.back')}
           className="h-11 w-11 items-center justify-center"
         >
@@ -342,15 +315,19 @@ function WizardSteps({ preset, onSubmit, onClose, data }: TransactionWizardProps
         </TouchableOpacity>
         <Text className="text-lg font-semibold text-gray-900">{t(STEP_TITLES[step])}</Text>
       </View>
-      {/* Keyed by step: each one starts scrolled to its top. */}
-      <ScrollView
-        key={step}
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-5 p-4"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
-      >
-        {content()}
-      </ScrollView>
+      {step === 'amount' ? (
+        amountStep()
+      ) : (
+        // Centred while it fits, scrolls when it does not. Keyed by step: each one starts at its top.
+        <ScrollView key={step} contentContainerClassName="grow justify-center gap-6 px-4 py-2">
+          {type === 'transfer' ? transferStep() : step === 'account' ? accountStep() : categoryStep(type)}
+        </ScrollView>
+      )}
+      {step === 'account' && type === 'transfer' ? (
+        <View className="px-4 pt-2">
+          <PrimaryButton label={t('transactions.makeTransfer')} disabled={!ready} onPress={() => finish()} />
+        </View>
+      ) : null}
     </View>
   );
 }

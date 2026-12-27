@@ -36,9 +36,8 @@ const next: WizardAction = { type: 'next' };
 const back: WizardAction = { type: 'back' };
 
 describe('steps', () => {
-  it('records an expense on the last account in two taps before saving', () => {
+  it('records an expense on the last account in two taps after the amount', () => {
     const state = run(start(), amount('2500,5'), pick('expense'), category(FOOD));
-    expect(state.step).toBe('details');
     expect(toTransactionInput(state)).toEqual({
       date: TODAY,
       amount: 250_050,
@@ -47,7 +46,6 @@ describe('steps', () => {
       toAccountId: null,
       categoryId: FOOD,
       isUnplanned: false,
-      note: null,
     });
   });
 
@@ -58,9 +56,9 @@ describe('steps', () => {
 
   it('shows a transfer its last pair and no category step', () => {
     const state = run(start(), amount('1'), pick('transfer'));
-    expect(wizardSteps(state)).toEqual(['amount', 'account', 'details']);
+    expect(wizardSteps(state)).toEqual(['amount', 'account']);
     expect(state.step).toBe('account');
-    expect(toTransactionInput(run(state, next))).toMatchObject({
+    expect(toTransactionInput(state)).toMatchObject({
       accountId: CARD,
       toAccountId: DEPOSIT,
       categoryId: null,
@@ -100,23 +98,27 @@ describe('steps', () => {
 });
 
 describe('back', () => {
-  it('returns step by step to the amount and keeps everything entered', () => {
-    const done = run(start(), amount('7'), pick('expense'), category(FOOD), {
-      type: 'setDetails',
-      details: { note: ' обед ', isUnplanned: true, date: '2026-03-14' },
-    });
-    const first = run(done, back, back);
+  it('returns to the amount and keeps everything entered', () => {
+    const chosen = run(
+      start(),
+      { type: 'setDate', date: '2026-03-14' },
+      amount('7'),
+      pick('expense'),
+      { type: 'toggleUnplanned' },
+      category(FOOD)
+    );
+    const first = run(chosen, back);
     expect(first.step).toBe('amount');
     expect(run(first, back)).toEqual(first);
-    expect(run(first, pick('expense'), next)).toEqual(done);
-    expect(toTransactionInput(done)).toMatchObject({ note: 'обед', isUnplanned: true, date: '2026-03-14' });
+    expect(run(first, pick('expense'))).toEqual(chosen);
+    expect(toTransactionInput(chosen)).toMatchObject({ isUnplanned: true, date: '2026-03-14' });
   });
 
   it('keeps the choices of a type while another one is tried', () => {
-    const expense = run(start(), amount('7'), pick('expense'), { type: 'openAccount' }, { type: 'pickAccount', id: CASH }, category(FOOD));
-    const income = run(expense, { type: 'setDetails', details: { isUnplanned: true } }, back, back, pick('income'), category(SALARY));
+    const expense = run(start(), amount('7'), pick('expense'), { type: 'toggleUnplanned' }, { type: 'openAccount' }, { type: 'pickAccount', id: CASH }, category(FOOD));
+    const income = run(expense, back, pick('income'), category(SALARY));
     expect(toTransactionInput(income)).toMatchObject({ accountId: CASH, categoryId: SALARY, isUnplanned: false });
-    const again = run(income, back, back, pick('expense'), next);
+    const again = run(income, back, pick('expense'));
     expect(toTransactionInput(again)).toMatchObject({ accountId: CASH, categoryId: FOOD, isUnplanned: true });
   });
 
@@ -150,7 +152,7 @@ describe('preset', () => {
 
   it('goes straight to the category for an imported expense', () => {
     const state = start({ type: 'expense', accountId: CASH, amount: 123_450, date: '2026-02-01' });
-    expect(wizardSteps(state)).toEqual(['category', 'details']);
+    expect(wizardSteps(state)).toEqual(['category']);
     expect(state.step).toBe('category');
     expect(toTransactionInput(run(state, category(FOOD)))).toMatchObject({
       amount: 123_450,
@@ -159,9 +161,9 @@ describe('preset', () => {
     });
   });
 
-  it('leaves only the details when a transfer is known in full', () => {
+  it('shows a transfer known in full on its accounts', () => {
     const state = start({ type: 'transfer', accountId: CARD, toAccountId: CASH, amount: 100 });
-    expect(wizardSteps(state)).toEqual(['details']);
+    expect(wizardSteps(state)).toEqual(['account']);
     expect(toTransactionInput(state)).toMatchObject({ amount: 100, accountId: CARD, toAccountId: CASH });
   });
 
