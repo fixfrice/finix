@@ -22,10 +22,11 @@ export type TransactionsStackParamList = {
 export type AccountsStackParamList = {
   AccountsList: undefined;
   AccountForm: { id?: number } | undefined;
+  AccountDetail: { accountId: number };
   // accountId: give an existing deposit terms instead of creating a new one.
   DepositForm: { accountId?: number } | undefined;
   DepositDetail: { accountId: number };
-  // Same screens as in the Transactions stack, so "back" returns to the deposit.
+  // Same screens as in the Transactions stack, so "back" returns to the account.
   TransactionWizard: TransactionWizardParams;
   TransactionForm: TransactionFormParams;
 };

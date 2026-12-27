@@ -128,6 +128,7 @@ export async function getAccountsWithBalances(db: Db) {
       name: accounts.name,
       type: accounts.type,
       cardLast4: accounts.cardLast4,
+      openingBalance: accounts.openingBalance,
       isArchived: accounts.isArchived,
       balance: accountBalances.balance,
     })

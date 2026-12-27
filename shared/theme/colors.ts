@@ -24,3 +24,10 @@ export const accountTypeBadge = {
   card: '#3b82f6', // blue-500
   deposit: '#8b5cf6', // violet-500
 } as const;
+
+// The same hues darker, behind the white text of an account's header.
+export const accountTypeHeader = {
+  cash: '#047857', // emerald-700
+  card: '#1d4ed8', // blue-700
+  deposit: '#6d28d9', // violet-700
+} as const;

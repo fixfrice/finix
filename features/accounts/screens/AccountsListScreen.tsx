@@ -44,7 +44,7 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
     {
       title: t('accounts.groupCash'),
       data: accounts.filter((a) => a.type !== 'deposit'),
-      open: (id: number) => navigation.navigate('AccountForm', { id }),
+      open: (accountId: number) => navigation.navigate('AccountDetail', { accountId }),
       addLabel: t('accounts.addAccount'),
       add: () => navigation.navigate('AccountForm'),
     },
