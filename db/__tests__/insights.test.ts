@@ -1,6 +1,6 @@
 import { createTestDb } from './helpers/testDb';
 import { accounts, transactions } from '../schema';
-import { getSubscriptions } from '../queries';
+import { getObligations, getSubscriptions } from '../queries';
 import { createCategory, createRecurring, updateRecurring } from '../writes';
 
 const TODAY = '2026-12-28';
@@ -37,5 +37,28 @@ describe('getSubscriptions', () => {
     expect(await getSubscriptions(db, TODAY)).toEqual([]);
     await updateRecurring(db, id, { isArchived: true });
     expect(await getSubscriptions(db, TODAY)).toHaveLength(1);
+  });
+});
+
+describe('making a subscription mandatory', () => {
+  it('links its payments, so it leaves the list and this month is already paid', async () => {
+    const { db, card, fun, monthly } = await setup();
+    const payments = monthly('Netflix', 3_000_00);
+    monthly('Spotify', 3_100_00);
+    const id = await createRecurring(db, { name: 'Films', amount: 3_000_00, dayOfMonth: 20, accountId: card, categoryId: fun }, payments);
+
+    // The other one costs about the same in the same category and still stays.
+    expect((await getSubscriptions(db, TODAY)).map((s) => s.name)).toEqual(['Spotify']);
+    for (const month of ['2026-10', '2026-12']) {
+      expect(await getObligations(db, month)).toEqual([expect.objectContaining({ id, paidAmount: 3_000_00 })]);
+    }
+  });
+
+  it('keeps one payment of a month that has two', async () => {
+    const { db, card, fun, monthly } = await setup();
+    const payments = monthly('Gym', 9_000_00, ['2026-10-01', '2026-10-31', '2026-11-30', '2026-12-28']);
+    await createRecurring(db, { name: 'Gym', amount: 9_000_00, dayOfMonth: 28, accountId: card, categoryId: fun }, payments);
+    expect((await getObligations(db, '2026-10')).map((o) => o.paidAmount)).toEqual([9_000_00]);
+    expect(await getSubscriptions(db, TODAY)).toEqual([]);
   });
 });

@@ -447,8 +447,21 @@ export type RecurringInput = {
   categoryId: number;
 };
 
-export async function createRecurring(db: Db, input: RecurringInput): Promise<number> {
-  return db.insert(recurringExpenses).values(input).returning({ id: recurringExpenses.id }).get().id;
+/** `paidBy`: past expenses that turned out to be its payments, each of the month it was made in. */
+export async function createRecurring(db: Db, input: RecurringInput, paidBy: number[] = []): Promise<number> {
+  return db.transaction((tx) => {
+    const recurringId = tx.insert(recurringExpenses).values(input).returning({ id: recurringExpenses.id }).get().id;
+    const payments = tx
+      .select({ id: transactions.id, date: transactions.date })
+      .from(transactions)
+      .where(inArray(transactions.id, paidBy))
+      .all();
+    for (const { id, date } of payments) {
+      // Two payments 30 days apart may share a month, which holds only one.
+      tx.insert(recurringPayments).values({ recurringId, month: date.slice(0, 7), transactionId: id }).onConflictDoNothing().run();
+    }
+    return recurringId;
+  });
 }
 
 /** Payments already made keep their amount, account and category: they are transactions of their own. */
