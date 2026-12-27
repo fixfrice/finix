@@ -18,7 +18,11 @@ import { signedEffectOnAccount } from './balanceEffects';
 import type { ImportContext, Target } from '../features/import/plan';
 import { shiftDays, shiftMonth } from '../shared/store/monthUtils';
 import type { DateRange } from '../shared/store/period';
-import { forecastToYearEnd, nextAccrual, rateOn, type BalanceEvent } from '../features/deposits/interest';
+import { costKey, forecastToYearEnd, nextAccrual, rateOn, type Movement } from '../features/deposits/interest';
+
+type Source = (typeof transactions.$inferSelect)['source'];
+/** Rows the app writes itself from a deposit's terms; the user only corrects their amounts. */
+export const DERIVED_SOURCES: Source[] = ['interest', 'interest_loss', 'withdrawal_fee'];
 
 export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
   if (opts?.includeArchived) {
@@ -110,12 +114,12 @@ export async function lastUsedAccounts(db: Db): Promise<LastUsedAccounts> {
   };
 }
 
-/** Uses per category since a date, inclusive. Interest is left out: the app picks its category, not the user. */
+/** Uses per category since a date, inclusive. Rows the app writes itself are left out: the user did not pick their category. */
 export async function categoryUsage(db: Db, type: 'income' | 'expense', since: string): Promise<Map<number, number>> {
   const rows = db
     .select({ categoryId: transactions.categoryId, uses: sql<number>`COUNT(*)` })
     .from(transactions)
-    .where(and(eq(transactions.type, type), ne(transactions.source, 'interest'), gte(transactions.date, since)))
+    .where(and(eq(transactions.type, type), notInArray(transactions.source, DERIVED_SOURCES), gte(transactions.date, since)))
     .groupBy(transactions.categoryId)
     .all();
   return new Map(rows.flatMap((r) => (r.categoryId != null ? [[r.categoryId, r.uses] as const] : [])));
@@ -315,7 +319,7 @@ export async function getImportContext(
     .select({ tx: transactions, batchAccountId: importBatches.accountId })
     .from(transactions)
     .leftJoin(importBatches, eq(importBatches.id, transactions.importBatchId))
-    .where(and(touching, ne(transactions.source, 'interest')))
+    .where(and(touching, notInArray(transactions.source, DERIVED_SOURCES)))
     .all();
   const targetOf = (tx: typeof transactions.$inferSelect) =>
     toTarget(tx, tx.accountId === accountId ? tx.toAccountId : tx.accountId);
@@ -415,22 +419,32 @@ export async function getAccountTransactions(db: Db, accountId: number, { start,
 }
 
 type Terms = typeof depositTerms.$inferSelect;
+type Row = typeof transactions.$inferSelect;
 
-/** The deposit's rows, and its movements without interest; the opening balance counts from openedAt. */
-export function depositMovements(db: Db, terms: Terms) {
+/** Everything the deposit's plan is computed from; the opening balance counts from openedAt. */
+export function depositHistory(db: Db, terms: Terms) {
   const accountId = terms.accountId;
   const account = db.select().from(accounts).where(eq(accounts.id, accountId)).get();
+  const rates = db.select().from(depositRates).where(eq(depositRates.accountId, accountId)).all();
   const rows = db
     .select()
     .from(transactions)
     .where(or(eq(transactions.accountId, accountId), eq(transactions.toAccountId, accountId)))
     .all();
 
-  const events: BalanceEvent[] = rows
-    .filter((t) => t.source !== 'interest')
-    .map((t) => ({ date: t.date, amount: signedEffectOnAccount(t, accountId) }));
-  if (account?.openingBalance) events.push({ date: terms.openedAt, amount: account.openingBalance });
-  return { rows, events };
+  const existing = { accruals: new Map<string, Row>(), costs: new Map<string, Row>() };
+  const movements: Movement[] = [];
+  for (const row of rows) {
+    if (row.source === 'interest') existing.accruals.set(row.period!, row);
+    else if (row.source === 'interest_loss' || row.source === 'withdrawal_fee') {
+      existing.costs.set(costKey({ withdrawalId: row.withdrawalId!, kind: row.source }), row);
+    } else {
+      const amount = signedEffectOnAccount(row, accountId);
+      movements.push(amount < 0 ? { date: row.date, amount, withdrawalId: row.id } : { date: row.date, amount });
+    }
+  }
+  if (account?.openingBalance) movements.push({ date: terms.openedAt, amount: account.openingBalance });
+  return { terms, rates, movements, existing };
 }
 
 /** When each deposit with terms ends; null is open-ended. */
@@ -439,12 +453,13 @@ export async function getDepositMaturities(db: Db): Promise<Map<number, string |
   return new Map(terms.map((t) => [t.accountId, t.maturesAt]));
 }
 
-function projections(db: Db, terms: Terms, rates: (typeof depositRates.$inferSelect)[], today: string) {
-  const { rows, events } = depositMovements(db, terms);
-  const paid = rows.filter((t) => t.source === 'interest').map((t) => ({ date: t.date, amount: t.amount }));
+function projections(db: Db, terms: Terms, today: string) {
+  const { rates, movements, existing } = depositHistory(db, terms);
+  const paid = [...existing.accruals.values()].map(({ date, amount }) => ({ date, amount }));
+  const costs = [...existing.costs.values()].map(({ date, amount }) => ({ date, amount: -amount }));
   return {
-    forecast: forecastToYearEnd(terms, rates, events, paid, today),
-    nextAccrual: nextAccrual(terms, rates, events, paid, today),
+    forecast: forecastToYearEnd(terms, rates, movements, costs, paid, today),
+    nextAccrual: nextAccrual(terms, rates, movements, costs, paid, today),
   };
 }
 
@@ -454,11 +469,11 @@ export async function getDepositDetails(db: Db, accountId: number, today: string
   const terms = db.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get() ?? null;
   const rates = db.select().from(depositRates).where(eq(depositRates.accountId, accountId)).orderBy(desc(depositRates.validFrom)).all();
   const balance = db.select().from(accountBalances).where(eq(accountBalances.accountId, accountId)).get()?.balance ?? 0;
-  const accruedTotal =
+  const totalOf = (source: Source) =>
     db
       .select({ total: sql<number>`COALESCE(SUM(${transactions.amount}), 0)` })
       .from(transactions)
-      .where(and(eq(transactions.accountId, accountId), eq(transactions.source, 'interest')))
+      .where(and(eq(transactions.accountId, accountId), eq(transactions.source, source)))
       .get()?.total ?? 0;
 
   return {
@@ -466,8 +481,9 @@ export async function getDepositDetails(db: Db, accountId: number, today: string
     terms,
     rates,
     balance,
-    accruedTotal,
+    accruedTotal: totalOf('interest'),
+    interestLostTotal: totalOf('interest_loss'),
     currentRateBps: rateOn(rates, today),
-    ...(terms ? projections(db, terms, rates, today) : { forecast: 0, nextAccrual: null }),
+    ...(terms ? projections(db, terms, today) : { forecast: 0, nextAccrual: null }),
   };
 }

@@ -1,10 +1,13 @@
-import { accrualPeriods, accrueInterest, earningBase, forecastToYearEnd, nextAccrual, planAccruals, rateOn, type AccrualTerms } from '../interest';
+import { accrualPeriods, accrueInterest, earningBase, forecastToYearEnd, nextAccrual, planDeposit, rateOn, type AccrualTerms, type BalanceEvent, type ExistingAccrual, type Rate } from '../interest';
 
 // Expected values are Σ(balance × bps × days) / (10 000 × 365), rounded half-up, worked out by hand,
 // unless a test says 360.
 const MILLION = 100_000_000; // 1 000 000 ₸ in tiyn
 const rate15 = [{ validFrom: '2026-01-01', annualRateBps: 1500 }];
 const march = { start: '2026-03-01', end: '2026-03-31' }; // 30 days
+
+const planAccruals = (terms: AccrualTerms, rates: Rate[], movements: BalanceEvent[], accruals: Map<string, ExistingAccrual>, today: string) =>
+  planDeposit(terms, rates, movements, { accruals, costs: new Map() }, today).accruals;
 
 describe('accrueInterest', () => {
   it('1 000 000 ₸ at 15% for 30 days', () => {
@@ -172,21 +175,21 @@ describe('forecastToYearEnd', () => {
 
   it('counts the accruals paid by 31 December, compounding them', () => {
     // October (31 days), paid 1 November; November (30 days) on 1 000 000 ₸ + that, paid 1 December
-    expect(forecastToYearEnd({ ...terms, openedAt: '2026-01-01' }, rate15, opened, [], '2026-10-01')).toBe(1_273_973 + 1_248_583);
+    expect(forecastToYearEnd({ ...terms, openedAt: '2026-01-01' }, rate15, opened, [], [], '2026-10-01')).toBe(1_273_973 + 1_248_583);
   });
 
   it('counts the current period from its start, and stops at maturity', () => {
     const t = { ...terms, openedAt: '2026-01-01', capitalization: 'none' as const };
-    expect(forecastToYearEnd(t, rate15, opened, [], '2026-11-01')).toBe(1_232_877);
-    expect(forecastToYearEnd(t, rate15, opened, [], '2026-11-16')).toBe(1_232_877); // all 30 days of November
-    expect(forecastToYearEnd({ ...t, maturesAt: '2026-11-02' }, rate15, opened, [], '2026-11-01')).toBe(41_096);
-    expect(forecastToYearEnd({ ...t, maturesAt: '2026-06-01' }, rate15, opened, [], '2026-11-01')).toBe(0);
+    expect(forecastToYearEnd(t, rate15, opened, [], [], '2026-11-01')).toBe(1_232_877);
+    expect(forecastToYearEnd(t, rate15, opened, [], [], '2026-11-16')).toBe(1_232_877); // all 30 days of November
+    expect(forecastToYearEnd({ ...t, maturesAt: '2026-11-02' }, rate15, opened, [], [], '2026-11-01')).toBe(41_096);
+    expect(forecastToYearEnd({ ...t, maturesAt: '2026-06-01' }, rate15, opened, [], [], '2026-11-01')).toBe(0);
   });
 
   it('leaves out December interest paid on 1 January', () => {
     const t = { ...terms, openedAt: '2026-01-01', capitalization: 'none' as const };
-    expect(forecastToYearEnd(t, rate15, opened, [], '2026-12-01')).toBe(0);
-    expect(forecastToYearEnd({ ...t, maturesAt: '2027-01-01' }, rate15, opened, [], '2026-12-16')).toBe(0);
+    expect(forecastToYearEnd(t, rate15, opened, [], [], '2026-12-01')).toBe(0);
+    expect(forecastToYearEnd({ ...t, maturesAt: '2027-01-01' }, rate15, opened, [], [], '2026-12-16')).toBe(0);
   });
 
   describe('with an accrual day other than the 1st', () => {
@@ -194,17 +197,17 @@ describe('forecastToYearEnd', () => {
     const events = [{ date: '2026-01-15', amount: MILLION }];
 
     it('counts nothing after the last accrual of the year', () => {
-      expect(forecastToYearEnd({ ...on15th, capitalization: 'none' }, rate15, events, [], '2026-12-20')).toBe(0);
+      expect(forecastToYearEnd({ ...on15th, capitalization: 'none' }, rate15, events, [], [], '2026-12-20')).toBe(0);
     });
 
     it('counts the current period up to its accrual on 15 December', () => {
       // 15 November → 15 December, 30 days
-      expect(forecastToYearEnd(on15th, rate15, events, [], '2026-12-10')).toBe(1_232_877);
+      expect(forecastToYearEnd(on15th, rate15, events, [], [], '2026-12-10')).toBe(1_232_877);
     });
 
     it('counts the accrual at a maturity before the year ends', () => {
       // 15 December → 25 December: 10 days
-      expect(forecastToYearEnd({ ...on15th, capitalization: 'none', maturesAt: '2026-12-25' }, rate15, events, [], '2026-12-20')).toBe(410_959);
+      expect(forecastToYearEnd({ ...on15th, capitalization: 'none', maturesAt: '2026-12-25' }, rate15, events, [], [], '2026-12-20')).toBe(410_959);
     });
   });
 
@@ -212,7 +215,7 @@ describe('forecastToYearEnd', () => {
     const t = { ...terms, openedAt: '2026-01-01', capitalization: 'none' as const };
     const paid = [{ date: '2026-02-01', amount: 1_273_973 }];
     const withdrawn = [...opened, { date: '2026-02-10', amount: -1_273_973 }];
-    expect(forecastToYearEnd(t, rate15, withdrawn, paid, '2026-11-16')).toBe(1_232_877);
+    expect(forecastToYearEnd(t, rate15, withdrawn, [], paid, '2026-11-16')).toBe(1_232_877);
   });
 
   it('counts passed days with the balance they had, and ignores movements after today', () => {
@@ -223,7 +226,7 @@ describe('forecastToYearEnd', () => {
       { date: '2026-11-20', amount: MILLION },
     ];
     // 1 000 000 ₸ × 30 days + 1 000 000 ₸ × 21 days, paid 1 December
-    expect(forecastToYearEnd(t, rate15, events, [], '2026-11-16')).toBe(2_095_890);
+    expect(forecastToYearEnd(t, rate15, events, [], [], '2026-11-16')).toBe(2_095_890);
   });
 });
 
@@ -233,30 +236,30 @@ describe('nextAccrual', () => {
 
   it('closes the current period at its accrual date, on the balance as it is today', () => {
     const later = [...opened, { date: '2026-11-20', amount: MILLION }];
-    expect(nextAccrual(none, rate15, later, [], '2026-11-16')).toEqual({ period: '2026-12', date: '2026-12-01', amount: 1_232_877 });
+    expect(nextAccrual(none, rate15, later, [], [], '2026-11-16')).toEqual({ period: '2026-12', date: '2026-12-01', amount: 1_232_877 });
   });
 
   it('on an accrual day, is the period that starts that day', () => {
-    expect(nextAccrual(none, rate15, opened, [], '2026-12-01')).toEqual({ period: '2027-01', date: '2027-01-01', amount: 1_273_973 });
+    expect(nextAccrual(none, rate15, opened, [], [], '2026-12-01')).toEqual({ period: '2027-01', date: '2027-01-01', amount: 1_273_973 });
   });
 
   it('compounds the interest paid so far when capitalized', () => {
     const paid = [{ date: '2026-11-01', amount: 1_273_973 }];
-    expect(nextAccrual({ ...none, capitalization: 'monthly' }, rate15, opened, paid, '2026-11-16')?.amount).toBe(1_248_583);
-    expect(nextAccrual(none, rate15, opened, paid, '2026-11-16')?.amount).toBe(1_232_877);
+    expect(nextAccrual({ ...none, capitalization: 'monthly' }, rate15, opened, [], paid, '2026-11-16')?.amount).toBe(1_248_583);
+    expect(nextAccrual(none, rate15, opened, [], paid, '2026-11-16')?.amount).toBe(1_232_877);
   });
 
   it('ends at maturity, and is null once the deposit has matured', () => {
     const matures = { ...none, maturesAt: '2026-11-20' };
     // 1 November → 20 November: 19 days
-    expect(nextAccrual(matures, rate15, opened, [], '2026-11-16')).toEqual({ period: '2026-12', date: '2026-11-20', amount: 780_822 });
-    expect(nextAccrual(matures, rate15, opened, [], '2026-11-20')).toBeNull();
+    expect(nextAccrual(matures, rate15, opened, [], [], '2026-11-16')).toEqual({ period: '2026-12', date: '2026-11-20', amount: 780_822 });
+    expect(nextAccrual(matures, rate15, opened, [], [], '2026-11-20')).toBeNull();
   });
 
   it('for a deposit opened in the future, is its first accrual, with nothing earned yet', () => {
     const future = { ...none, openedAt: '2027-03-10' };
     const events = [{ date: '2027-03-10', amount: MILLION }];
-    expect(nextAccrual(future, rate15, events, [], '2026-12-16')).toEqual({ period: '2027-04', date: '2027-04-01', amount: 0 });
+    expect(nextAccrual(future, rate15, events, [], [], '2026-12-16')).toEqual({ period: '2027-04', date: '2027-04-01', amount: 0 });
   });
 });
 

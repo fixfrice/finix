@@ -1,21 +1,26 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from './types';
-import { accountBalances, accounts, categories, depositRates, depositTerms, transactions } from './schema';
-import { depositMovements } from './queries';
-import { planAccruals } from '../features/deposits/interest';
+import { accountBalances, accounts, categories, depositTerms, transactions } from './schema';
+import { depositHistory } from './queries';
+import { costKey, planDeposit } from '../features/deposits/interest';
 import { presetForCategory } from '../shared/theme/categoryPresets';
 
 export const INTEREST_CATEGORY = 'Проценты по депозиту';
 export const INTEREST_CATEGORY_KEY = 'deposit_interest';
 
-/** Found by its key, so renaming the category does not make the next accrual create another. */
-function interestCategoryId(db: Db): number {
-  const found = db.select({ id: categories.id }).from(categories).where(eq(categories.systemKey, INTEREST_CATEGORY_KEY)).get();
+export const LOSS_CATEGORY = 'Потери по вкладам';
+export const LOSS_CATEGORY_KEY = 'deposit_loss';
+
+const COST_NOTES = { interest_loss: 'Сгоревшие проценты', withdrawal_fee: 'Комиссия за снятие' };
+
+/** Found by its key, so renaming the category does not make the next run create another. */
+function systemCategoryId(db: Db, systemKey: string, name: string, type: 'income' | 'expense'): number {
+  const found = db.select({ id: categories.id }).from(categories).where(eq(categories.systemKey, systemKey)).get();
   if (found) return found.id;
-  const { icon, color } = presetForCategory(INTEREST_CATEGORY, 'income');
+  const { icon, color } = presetForCategory(name, type);
   return db
     .insert(categories)
-    .values({ name: INTEREST_CATEGORY, type: 'income', isSystem: true, systemKey: INTEREST_CATEGORY_KEY, icon, color })
+    .values({ name, type, isSystem: true, systemKey, icon, color })
     .returning({ id: categories.id })
     .get().id;
 }
@@ -24,22 +29,18 @@ type Terms = typeof depositTerms.$inferSelect;
 
 function accrueDeposit(db: Db, terms: Terms, today: string): void {
   const accountId = terms.accountId;
-  const rates = db.select().from(depositRates).where(eq(depositRates.accountId, accountId)).all();
-  const { rows, events } = depositMovements(db, terms);
-  const existing = new Map(rows.filter((t) => t.source === 'interest').map((t) => [t.period!, t]));
-
-  const plan = planAccruals(terms, rates, events, existing, today);
-  const planned = new Set(plan.map((a) => a.period));
+  const { rates, movements, existing } = depositHistory(db, terms);
+  const plan = planDeposit(terms, rates, movements, existing, today);
+  const remove = (id: number) => db.delete(transactions).where(eq(transactions.id, id)).run();
+  const planned = new Set(plan.accruals.map((a) => a.period));
   // An accrual for a period the schedule no longer has (maturity moved, the clock went back) is
   // stale; one the user corrected stays, it is the bank's figure.
-  for (const row of existing.values()) {
-    if (!row.edited && !planned.has(row.period!)) db.delete(transactions).where(eq(transactions.id, row.id)).run();
-  }
+  for (const row of existing.accruals.values()) if (!row.edited && !planned.has(row.period!)) remove(row.id);
 
-  for (const accrual of plan) {
-    const row = existing.get(accrual.period);
+  for (const accrual of plan.accruals) {
+    const row = existing.accruals.get(accrual.period);
     if (row && accrual.amount === 0) {
-      db.delete(transactions).where(eq(transactions.id, row.id)).run();
+      remove(row.id);
     } else if (row && (row.amount !== accrual.amount || row.date !== accrual.date)) {
       db.update(transactions).set({ amount: accrual.amount, date: accrual.date }).where(eq(transactions.id, row.id)).run();
     } else if (!row && accrual.amount > 0) {
@@ -49,9 +50,35 @@ function accrueDeposit(db: Db, terms: Terms, today: string): void {
           amount: accrual.amount,
           type: 'income',
           accountId,
-          categoryId: interestCategoryId(db),
+          categoryId: systemCategoryId(db, INTEREST_CATEGORY_KEY, INTEREST_CATEGORY, 'income'),
           source: 'interest',
           period: accrual.period,
+        })
+        .run();
+    }
+  }
+
+  // A cost lives as long as its withdrawal is charged; the user's figure does not outlive that.
+  const charged = new Set(plan.charged.map((c) => c.key));
+  for (const [key, row] of existing.costs) if (!charged.has(key)) remove(row.id);
+
+  for (const { withdrawalId, kind, date, amount } of plan.costs) {
+    const row = existing.costs.get(costKey({ withdrawalId, kind }));
+    if (row && amount === 0) {
+      remove(row.id);
+    } else if (row && (row.amount !== amount || row.date !== date)) {
+      db.update(transactions).set({ amount, date }).where(eq(transactions.id, row.id)).run();
+    } else if (!row && amount > 0) {
+      db.insert(transactions)
+        .values({
+          date,
+          amount,
+          type: 'expense',
+          accountId,
+          categoryId: systemCategoryId(db, LOSS_CATEGORY_KEY, LOSS_CATEGORY, 'expense'),
+          source: kind,
+          withdrawalId,
+          note: COST_NOTES[kind],
         })
         .run();
     }
@@ -59,8 +86,8 @@ function accrueDeposit(db: Db, terms: Terms, today: string): void {
 }
 
 /**
- * Writes the interest of every closed period up to today for the given deposits (all when
- * omitted; only accounts of type deposit that have terms), recomputing accruals that were not edited by hand. Idempotent: a repeated run
+ * Writes the interest of every closed period up to today, and what early withdrawals cost, for the given deposits (all when
+ * omitted; only accounts of type deposit that have terms), recomputing what was not edited by hand. Idempotent: a repeated run
  * finds the same amounts and changes nothing. Runs in its own (nested, if called inside one)
  * transaction.
  */
