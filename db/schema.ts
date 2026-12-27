@@ -32,6 +32,17 @@ export const budgets = sqliteTable('budgets', {
   categoryMonthUnique: uniqueIndex('budgets_category_month_unique').on(table.categoryId, table.month),
 }));
 
+// One imported bank statement; undoing the import removes the row and what it brought.
+export const importBatches = sqliteTable('import_batches', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  accountId: integer('account_id').notNull().references(() => accounts.id),
+  fileName: text('file_name').notNull(),
+  periodStart: text('period_start').notNull(), // 'YYYY-MM-DD'
+  periodEnd: text('period_end').notNull(),
+  rowCount: integer('row_count').notNull(),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+});
+
 export const transactions = sqliteTable('transactions', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   date: text('date').notNull(), // 'YYYY-MM-DD'
@@ -43,16 +54,21 @@ export const transactions = sqliteTable('transactions', {
   isUnplanned: integer('is_unplanned', { mode: 'boolean' }).notNull().default(false),
   note: text('note'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
-  // No CHECK on source: Этап 2 adds 'import', and SQLite can only change a CHECK by rebuilding the table.
-  source: text('source', { enum: ['manual', 'interest'] }).notNull().default('manual'),
+  // No CHECK on source: SQLite can only change a CHECK by rebuilding the table.
+  source: text('source', { enum: ['manual', 'interest', 'import'] }).notNull().default('manual'),
   // 'YYYY-MM' of an interest accrual; NULL on every other row, and NULLs never collide in a unique index.
   period: text('period'),
   edited: integer('edited', { mode: 'boolean' }).notNull().default(false),
+  // Both are also set on a hand-entered row that a statement row was recognised in; its source stays 'manual'.
+  importBatchId: integer('import_batch_id').references(() => importBatches.id),
+  importHash: text('import_hash'),
 }, (table) => ({
   dateIdx: index('idx_tx_date').on(table.date),
   categoryIdx: index('idx_tx_category').on(table.categoryId),
   accountIdx: index('idx_tx_account').on(table.accountId),
   toAccountIdx: index('idx_tx_to_account').on(table.toAccountId),
+  importBatchIdx: index('idx_tx_import_batch').on(table.importBatchId),
+  importHashUnique: uniqueIndex('transactions_import_hash_unique').on(table.importHash),
   accrualUnique: uniqueIndex('transactions_account_period_unique').on(table.accountId, table.period),
 }));
 
@@ -104,6 +120,25 @@ export const recurringPayments = sqliteTable('recurring_payments', {
 }, (table) => [
   uniqueIndex('recurring_payments_recurring_month_unique').on(table.recurringId, table.month),
   uniqueIndex('recurring_payments_transaction_unique').on(table.transactionId),
+]);
+
+// How rows of a merchant (or a person, or an own account) are filed. Money in and out are separate:
+// the same person may both send and receive.
+export const merchantRules = sqliteTable('merchant_rules', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  merchantKey: text('merchant_key').notNull(),
+  direction: text('direction', { enum: ['in', 'out'] }).notNull(),
+  type: text('type', { enum: ['income', 'expense', 'transfer'] }).notNull(),
+  categoryId: integer('category_id').references(() => categories.id, { onDelete: 'cascade' }),
+  // The other own account of a transfer, whichever way the money goes.
+  toAccountId: integer('to_account_id').references(() => accounts.id),
+  updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
+}, (table) => [
+  uniqueIndex('merchant_rules_key_direction_unique').on(table.merchantKey, table.direction),
+  check(
+    'merchant_rules_target_check',
+    sql`(${table.type} = 'transfer') = (${table.toAccountId} IS NOT NULL) AND (${table.type} = 'transfer') = (${table.categoryId} IS NULL)`
+  ),
 ]);
 
 // One row: where the Google Sheets copy goes and how the last sync went.

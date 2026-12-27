@@ -7,6 +7,7 @@ import m0002 from './0002_deposits.sql';
 import m0003 from './0003_category_system_key.sql';
 import m0004 from './0004_sheets_settings.sql';
 import m0005 from './0005_recurring_expenses.sql';
+import m0006 from './0006_statement_import.sql';
 
   export default {
     journal,
@@ -16,7 +17,8 @@ m0001,
 m0002,
 m0003,
 m0004,
-m0005
+m0005,
+m0006
     }
   }
   

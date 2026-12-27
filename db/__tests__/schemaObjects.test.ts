@@ -13,6 +13,8 @@ describe('schema objects', () => {
       'categories',
       'deposit_rates',
       'deposit_terms',
+      'import_batches',
+      'merchant_rules',
       'recurring_expenses',
       'recurring_payments',
       'sheets_settings',

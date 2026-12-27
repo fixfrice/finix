@@ -43,6 +43,13 @@
       "when": 1798361937187,
       "tag": "0005_recurring_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798364346787,
+      "tag": "0006_statement_import",
+      "breakpoints": true
     }
   ]
 }
