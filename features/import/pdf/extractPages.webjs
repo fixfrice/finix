@@ -1,0 +1,72 @@
+// Runs inside the WebView page and in scripts/check-statement.mjs, never in the app's own JS:
+// babel.config.js inlines this file as text.
+
+/** Text and images of every page in the order the PDF draws them; x and y are points from the bottom left. */
+async function extractPages(pdfjs, data) {
+  const loading = pdfjs.getDocument({ data, useSystemFonts: true, disableFontFace: true });
+  try {
+    const pdf = await loading.promise;
+    const pages = [];
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = await pdf.getPage(number);
+      const text = await page.getTextContent();
+      const items = text.items
+        .filter((item) => item.str && item.str.trim())
+        .map((item) => ({ str: item.str, x: item.transform[4], y: item.transform[5] }));
+      pages.push({ page: number, items, images: imageBoxes(pdfjs, await page.getOperatorList()) });
+      page.cleanup();
+    }
+    return pages;
+  } finally {
+    await loading.destroy();
+  }
+}
+
+/** An image is drawn as a unit square under the current matrix, so the matrix is its box. */
+function imageBoxes({ OPS }, { fnArray, argsArray }) {
+  const multiply = (m, n) => [
+    m[0] * n[0] + m[2] * n[1],
+    m[1] * n[0] + m[3] * n[1],
+    m[0] * n[2] + m[2] * n[3],
+    m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4],
+    m[1] * n[4] + m[3] * n[5] + m[5],
+  ];
+  const boxes = [];
+  const add = (m) => boxes.push({ x: m[4], y: m[5], width: Math.abs(m[0]), height: Math.abs(m[3]) });
+  let matrix = [1, 0, 0, 1, 0, 0];
+  const saved = [];
+  fnArray.forEach((fn, i) => {
+    const args = argsArray[i];
+    switch (fn) {
+      case OPS.save:
+        saved.push(matrix);
+        break;
+      case OPS.paintFormXObjectBegin:
+        saved.push(matrix);
+        if (args[0]) matrix = multiply(matrix, args[0]);
+        break;
+      case OPS.restore:
+      case OPS.paintFormXObjectEnd:
+        matrix = saved.pop() ?? matrix;
+        break;
+      case OPS.transform:
+        matrix = multiply(matrix, args);
+        break;
+      case OPS.paintImageXObject:
+      case OPS.paintInlineImageXObject:
+      case OPS.paintImageMaskXObject:
+        add(matrix);
+        break;
+      // pdf.js folds repeats of one image into a single call: scale and a list of positions.
+      case OPS.paintImageXObjectRepeat: {
+        const [, scaleX, scaleY, positions] = args;
+        for (let p = 0; p < positions.length; p += 2) {
+          add(multiply(matrix, [scaleX, 0, 0, scaleY, positions[p], positions[p + 1]]));
+        }
+        break;
+      }
+    }
+  });
+  return boxes;
+}
