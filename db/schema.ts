@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { sqliteTable, sqliteView, integer, text, uniqueIndex, index, check } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, sqliteView, integer, text, uniqueIndex, index, check, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { DayCount } from '../features/deposits/interest';
 
 export const accounts = sqliteTable('accounts', {
@@ -57,13 +57,15 @@ export const transactions = sqliteTable('transactions', {
   note: text('note'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   // No CHECK on source: SQLite can only change a CHECK by rebuilding the table.
-  source: text('source', { enum: ['manual', 'interest', 'import'] }).notNull().default('manual'),
+  source: text('source', { enum: ['manual', 'interest', 'import', 'interest_loss', 'withdrawal_fee'] }).notNull().default('manual'),
   // 'YYYY-MM' of an interest accrual; NULL on every other row, and NULLs never collide in a unique index.
   period: text('period'),
   edited: integer('edited', { mode: 'boolean' }).notNull().default(false),
   // Both are also set on a hand-entered row that a statement row was recognised in; its source stays 'manual'.
   importBatchId: integer('import_batch_id').references(() => importBatches.id),
   importHash: text('import_hash'),
+  // What an early withdrawal cost the deposit ('interest_loss', 'withdrawal_fee'): goes away with the withdrawal.
+  withdrawalId: integer('withdrawal_id').references((): AnySQLiteColumn => transactions.id, { onDelete: 'cascade' }),
 }, (table) => ({
   dateIdx: index('idx_tx_date').on(table.date),
   categoryIdx: index('idx_tx_category').on(table.categoryId),
@@ -72,6 +74,7 @@ export const transactions = sqliteTable('transactions', {
   importBatchIdx: index('idx_tx_import_batch').on(table.importBatchId),
   importHashUnique: uniqueIndex('transactions_import_hash_unique').on(table.importHash),
   accrualUnique: uniqueIndex('transactions_account_period_unique').on(table.accountId, table.period),
+  withdrawalCostUnique: uniqueIndex('transactions_withdrawal_source_unique').on(table.withdrawalId, table.source),
 }));
 
 export const depositTerms = sqliteTable('deposit_terms', {
@@ -84,11 +87,24 @@ export const depositTerms = sqliteTable('deposit_terms', {
   minBalance: integer('min_balance'),
   // Days in the bank's year: a day earns balance × rate / dayCount.
   dayCount: integer('day_count').$type<DayCount>().notNull().default(360),
+  termMonths: integer('term_months'), // NULL: open-ended, or an end date set by hand
+  // Renewals are counted from openedAt; maturesAt stays NULL, as the deposit never ends by itself.
+  autoRenew: integer('auto_renew', { mode: 'boolean' }).notNull().default(false),
+  // A withdrawal between renewals burns the interest of the current term.
+  forfeitsInterest: integer('forfeits_interest', { mode: 'boolean' }).notNull().default(false),
+  withdrawFeeBps: integer('withdraw_fee_bps').notNull().default(0),
+  // The fee is taken from money topped up less than this many days ago.
+  feeFreeDays: integer('fee_free_days').notNull().default(0),
+  minOpeningAmount: integer('min_opening_amount'),
 }, (table) => [
   check('deposit_terms_capitalization_check', sql`${table.capitalization} IN ('monthly', 'none')`),
   check('deposit_terms_accrual_day_check', sql`${table.accrualDay} BETWEEN 1 AND 31`),
   check('deposit_terms_min_balance_check', sql`${table.minBalance} >= 0`),
   check('deposit_terms_day_count_check', sql`${table.dayCount} IN (360, 365)`),
+  check('deposit_terms_term_months_check', sql`${table.termMonths} > 0`),
+  check('deposit_terms_withdraw_fee_bps_check', sql`${table.withdrawFeeBps} BETWEEN 0 AND 10000`),
+  check('deposit_terms_fee_free_days_check', sql`${table.feeFreeDays} >= 0`),
+  check('deposit_terms_min_opening_amount_check', sql`${table.minOpeningAmount} >= 0`),
 ]);
 
 export const depositRates = sqliteTable('deposit_rates', {
@@ -156,6 +172,17 @@ export const sheetsSettings = sqliteTable('sheets_settings', {
   syncedHash: text('synced_hash'),
   lastError: text('last_error'),
 }, (table) => [check('sheets_settings_single_row_check', sql`${table.id} = 1`)]);
+
+// One row, absent until the user changes a default. In the database, not AsyncStorage, so backups keep it.
+export const savingsSettings = sqliteTable('savings_settings', {
+  id: integer('id').primaryKey().default(1),
+  cushionMonths: integer('cushion_months').notNull().default(3),
+  remindDaysBefore: integer('remind_days_before').notNull().default(3),
+}, (table) => [
+  check('savings_settings_single_row_check', sql`${table.id} = 1`),
+  check('savings_settings_cushion_months_check', sql`${table.cushionMonths} BETWEEN 1 AND 24`),
+  check('savings_settings_remind_days_before_check', sql`${table.remindDaysBefore} BETWEEN 0 AND 30`),
+]);
 
 // The view's DDL lives in a raw-SQL migration (CASE-based aggregation isn't
 // something the query builder should express for a view definition).

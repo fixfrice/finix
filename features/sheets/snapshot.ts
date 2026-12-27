@@ -23,6 +23,8 @@ const SOURCES: Record<(typeof transactions.$inferSelect)['source'], string> = {
   manual: 'Вручную',
   interest: 'Проценты',
   import: 'Импорт',
+  interest_loss: 'Сгоревшие проценты',
+  withdrawal_fee: 'Комиссия за снятие',
 };
 const ACCOUNT_TYPES: Record<(typeof accounts.$inferSelect)['type'], string> = {
   cash: 'Наличные',
