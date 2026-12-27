@@ -210,7 +210,11 @@ export function filingQueue(rows: ReviewedRow[]): { row: ReviewedRow; count: num
     .sort((a, b) => b.count - a.count);
 }
 
-function noteOf({ details, original, isFxDifference }: StatementRow): string {
+/** Money to and from people: the details are a person's name, and notes go to the user's Google Sheet. */
+const PERSONAL: ReadonlySet<StatementRow['operation']> = new Set(['Перевод', 'Пополнение']);
+
+function noteOf({ operation, details, original, isFxDifference }: StatementRow): string | null {
+  if (PERSONAL.has(operation)) return null;
   return [details, original, isFxDifference ? 'Курсовая разница' : null].filter(Boolean).join(' · ');
 }
 

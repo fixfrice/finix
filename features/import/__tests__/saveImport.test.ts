@@ -91,6 +91,15 @@ describe('saveImport', () => {
     expect(await getBalanceOn(db, card.id, '2026-03-20')).toBe(CLOSING + BLOCKED);
   });
 
+  it('keeps the details as the note, but never a person’s name', async () => {
+    const { run, all } = await setup();
+    await run();
+    const notes = all().map((t) => t.note);
+    expect(notes.filter((n) => n == null)).toHaveLength(2);
+    expect(notes.some((n) => n?.includes('Вымысел'))).toBe(false);
+    expect(notes).toContain('PINDUODUO.com · - 7,99 USD');
+  });
+
   it('turns own accounts into transfers, whichever way the money goes', async () => {
     const { deposit, business, housing, run, balances } = await setup();
     await run();
