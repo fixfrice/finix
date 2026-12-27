@@ -1,6 +1,7 @@
 import type { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import type { WizardPreset } from '../features/transactions/wizard';
 
 // Form param shapes are provisional -- placeholder screens only exist so far, so these will
 // likely be refined once the real forms (features/transactions, features/accounts, etc.) are
@@ -11,8 +12,11 @@ export type TransactionFormParams =
   | { id?: number; type?: 'transfer'; accountId?: number; toAccountId?: number }
   | undefined;
 
+export type TransactionWizardParams = WizardPreset | undefined;
+
 export type TransactionsStackParamList = {
   TransactionsList: undefined;
+  TransactionWizard: TransactionWizardParams;
   TransactionForm: TransactionFormParams;
 };
 
@@ -22,7 +26,8 @@ export type AccountsStackParamList = {
   // accountId: give an existing deposit terms instead of creating a new one.
   DepositForm: { accountId?: number } | undefined;
   DepositDetail: { accountId: number };
-  // Same screen as in the Transactions stack, so "back" returns to the deposit.
+  // Same screens as in the Transactions stack, so "back" returns to the deposit.
+  TransactionWizard: TransactionWizardParams;
   TransactionForm: TransactionFormParams;
 };
 

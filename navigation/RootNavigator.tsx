@@ -14,6 +14,7 @@ import type {
 } from './types';
 import TransactionsListScreen from '../features/transactions/screens/TransactionsListScreen';
 import TransactionFormScreen from '../features/transactions/screens/TransactionFormScreen';
+import TransactionWizardScreen from '../features/transactions/screens/TransactionWizardScreen';
 import AccountsListScreen from '../features/accounts/screens/AccountsListScreen';
 import AccountFormScreen from '../features/accounts/screens/AccountFormScreen';
 import DepositFormScreen from '../features/deposits/screens/DepositFormScreen';
@@ -40,6 +41,11 @@ function TransactionsStackNavigator() {
         component={TransactionFormScreen}
         options={{ presentation: 'modal', title: t('transactions.add') }}
       />
+      <TransactionsStack.Screen
+        name="TransactionWizard"
+        component={TransactionWizardScreen}
+        options={{ presentation: 'modal', headerShown: false }}
+      />
     </TransactionsStack.Navigator>
   );
 }
@@ -65,6 +71,11 @@ function AccountsStackNavigator() {
         name="TransactionForm"
         component={TransactionFormScreen}
         options={{ presentation: 'modal', title: t('transactions.add') }}
+      />
+      <AccountsStack.Screen
+        name="TransactionWizard"
+        component={TransactionWizardScreen}
+        options={{ presentation: 'modal', headerShown: false }}
       />
     </AccountsStack.Navigator>
   );

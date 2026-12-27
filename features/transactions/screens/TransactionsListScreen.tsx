@@ -251,7 +251,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
       <Text className="mt-6 text-center text-xl font-bold text-slate-900">{t('transactions.empty')}</Text>
       <Text className="mt-2 text-center text-sm text-slate-500">{t('transactions.emptyHint')}</Text>
       <TouchableOpacity
-        onPress={() => navigation.navigate('TransactionForm', undefined)}
+        onPress={() => navigation.navigate('TransactionWizard')}
         className="mt-6 h-14 flex-row items-center gap-2 rounded-full bg-blue-600 px-8"
         style={{ shadowColor: '#2563eb', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
       >
@@ -296,7 +296,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
 
       {showFab ? (
         <TouchableOpacity
-          onPress={() => navigation.navigate('TransactionForm', undefined)}
+          onPress={() => navigation.navigate('TransactionWizard')}
           accessibilityLabel={t('transactions.add')}
           className="absolute bottom-5 right-5 h-14 w-14 items-center justify-center rounded-full bg-blue-600"
           style={{ shadowColor: '#2563eb', shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 }}

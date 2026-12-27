@@ -11,8 +11,8 @@ type CategoryGridProps = {
   categories: CategoryOption[];
   selectedId: number | null;
   onSelect: (id: number) => void;
-  /** Creates a new category (of the form's current type) and returns its id. */
-  onCreate: (name: string) => Promise<number>;
+  /** Creates a new category (of the form's current type) and returns its id; without it there is no «new» tile. */
+  onCreate?: (name: string) => Promise<number>;
 };
 
 export default function CategoryGrid({ categories, selectedId, onSelect, onCreate }: CategoryGridProps) {
@@ -23,7 +23,7 @@ export default function CategoryGrid({ categories, selectedId, onSelect, onCreat
 
   const handleCreate = async () => {
     const name = newName.trim();
-    if (!name) return;
+    if (!name || !onCreate) return;
     setCreating(true);
     try {
       const id = await onCreate(name);
@@ -61,14 +61,16 @@ export default function CategoryGrid({ categories, selectedId, onSelect, onCreat
         );
       })}
 
-      <TouchableOpacity onPress={() => setShowCreate(true)} className="items-center" style={{ width: 72 }}>
-        <View className="h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-gray-300">
-          <Ionicons name="add" size={22} color="#94a3b8" />
-        </View>
-        <Text numberOfLines={1} className="mt-1 text-xs text-gray-500">
-          {t('transactions.newCategory')}
-        </Text>
-      </TouchableOpacity>
+      {onCreate ? (
+        <TouchableOpacity onPress={() => setShowCreate(true)} className="items-center" style={{ width: 72 }}>
+          <View className="h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-gray-300">
+            <Ionicons name="add" size={22} color="#94a3b8" />
+          </View>
+          <Text numberOfLines={1} className="mt-1 text-xs text-gray-500">
+            {t('transactions.newCategory')}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
 
       <Modal visible={showCreate} transparent animationType="fade" onRequestClose={() => setShowCreate(false)}>
         <Pressable className="flex-1 items-center justify-center bg-black/40 p-6" onPress={() => setShowCreate(false)}>
