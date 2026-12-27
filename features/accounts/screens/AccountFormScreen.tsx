@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../../../db/client';
@@ -8,6 +8,7 @@ import { createAccount, updateAccount } from '../../../db/writes';
 import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import { currentDate } from '../../../shared/store/monthUtils';
+import PrimaryButton from '../../../shared/components/PrimaryButton';
 import AccountTypeSegmented, { type AccountType } from '../components/AccountTypeSegmented';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
@@ -18,7 +19,7 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
 
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('cash');
-  const [openingBalanceText, setOpeningBalanceText] = useState('0');
+  const [openingBalanceText, setOpeningBalanceText] = useState('');
   const [loading, setLoading] = useState(isEdit);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -80,42 +81,38 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
   }
 
   return (
-    <ScrollView className="flex-1 bg-white" contentContainerClassName="gap-4 p-4">
-      <View>
-        <Text className="mb-1 text-sm text-gray-500">{t('accounts.name')}</Text>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder={t('accounts.namePlaceholder')}
-          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
-        />
-      </View>
+    <KeyboardAvoidingView behavior="padding" className="flex-1 bg-white">
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="grow justify-center gap-8 p-4">
+        <View className="gap-2">
+          <Text className="text-center text-base text-gray-500">{t('accounts.openingBalance')}</Text>
+          <TextInput
+            value={openingBalanceText}
+            onChangeText={setOpeningBalanceText}
+            keyboardType="decimal-pad"
+            placeholder="0 ₸"
+            placeholderTextColor="#d1d5db"
+            className="text-center text-5xl font-bold text-gray-900"
+          />
+        </View>
 
-      <View>
-        <Text className="mb-1 text-sm text-gray-500">{t('accounts.type')}</Text>
         <AccountTypeSegmented value={type} onChange={setType} />
+
+        <View className="gap-2">
+          <Text className="text-center text-base text-gray-500">{t('accounts.name')}</Text>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            placeholder={t('accounts.namePlaceholder')}
+            placeholderTextColor="#9ca3af"
+            className="h-16 rounded-2xl border-2 border-gray-100 bg-gray-50 px-4 text-center text-lg text-gray-900"
+          />
+        </View>
+
+        {error ? <Text className="text-center text-red-600">{error}</Text> : null}
+      </ScrollView>
+      <View className="px-4 pb-4 pt-2">
+        <PrimaryButton label={t('common.save')} disabled={saving} onPress={handleSave} />
       </View>
-
-      <View>
-        <Text className="mb-1 text-sm text-gray-500">{t('accounts.openingBalance')}</Text>
-        <TextInput
-          value={openingBalanceText}
-          onChangeText={setOpeningBalanceText}
-          keyboardType="decimal-pad"
-          placeholder="0,00"
-          className="rounded-lg border border-gray-200 px-3 py-2 text-base text-gray-900"
-        />
-      </View>
-
-      {error ? <Text className="text-red-600">{error}</Text> : null}
-
-      <TouchableOpacity
-        onPress={handleSave}
-        disabled={saving}
-        className={`items-center rounded-lg py-3 ${saving ? 'bg-blue-300' : 'bg-blue-600'}`}
-      >
-        <Text className="text-base font-semibold text-white">{t('common.save')}</Text>
-      </TouchableOpacity>
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
