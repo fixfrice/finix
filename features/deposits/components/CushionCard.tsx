@@ -63,7 +63,7 @@ export default function CushionCard({ cushion, onTransfer, onOpenDeposit, onAddO
             <Text className="text-base font-semibold text-gray-900">
               {t('cushion.progress', { covered: formatMoney(plan.covered), target: formatMoney(plan.target) })}
             </Text>
-            <Text className="text-sm text-gray-500">{t('cushion.goal', { count: months })}</Text>
+            <Text className="text-sm text-gray-500">{t('cushion.goal', { months })}</Text>
           </View>
           {plan.surplus > 0 ? surplusPart(plan.surplus) : null}
           {plan.covered < plan.target ? (

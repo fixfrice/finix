@@ -3,7 +3,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getDepositDetails } from '../../../db/queries';
+import { getDepositDetails, getDepositYields, type DepositYield } from '../../../db/queries';
 import { setDepositDayCount, setDepositRate } from '../../../db/writes';
 import { formatMoney, formatRate } from '../../../lib/money';
 import DateField from '../../../shared/components/DateField';
@@ -15,6 +15,7 @@ import AccountLayout from '../../accounts/components/AccountLayout';
 import ActionButtons from '../../accounts/components/ActionButtons';
 import { InfoButton, InfoCard, InfoRow } from '../../accounts/components/InfoCard';
 import DayCountField from '../components/DayCountField';
+import YieldCard from '../components/YieldCard';
 import { nextRenewal } from '../schedule';
 import { parseRate, withdrawalMode } from '../termsForm';
 
@@ -25,6 +26,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
   const { t } = useTranslation();
   const { accountId } = route.params;
   const [details, setDetails] = useState<Details | null>(null);
+  const [yields, setYields] = useState<DepositYield[]>([]);
   const [rateText, setRateText] = useState('');
   const [rateFrom, setRateFrom] = useState(currentDate());
   const [error, setError] = useState<ReportedError | null>(null);
@@ -34,7 +36,10 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
     const loaded = await getDepositDetails(getDb(), accountId, currentDate());
     // Without terms the form can turn it into a card or cash.
     if (loaded && loaded.account.type !== 'deposit') navigation.replace('AccountDetail', { accountId });
-    else setDetails(loaded);
+    else {
+      setYields(await getDepositYields(getDb(), loaded?.balance ?? 0, currentDate()));
+      setDetails(loaded);
+    }
   }, [accountId, navigation]);
 
   useFocusEffect(
@@ -80,6 +85,8 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
         ) : null}
         <InfoRow label={t('deposits.forecast')} value={formatMoney(details.forecast)} />
       </InfoCard>
+
+      <YieldCard accountId={accountId} terms={terms} balance={details.balance} yields={yields} />
 
       <InfoCard title={t('deposits.terms')}>
         <InfoRow label={t('deposits.openedAt')} value={formatFullDate(terms.openedAt)} />

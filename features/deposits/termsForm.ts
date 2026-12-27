@@ -40,6 +40,11 @@ export function parseRate(text: string): number | string {
   return bps > MAX_RATE_BPS ? 'deposits.rateInvalid' : bps;
 }
 
+/** A term in whole months, or null when the text is empty or not one. */
+export function parseTermMonths(text: string): number | null {
+  return parseCount(text, MAX_TERM_MONTHS) || null;
+}
+
 export const withdrawalMode = (terms: { canWithdraw: boolean; forfeitsInterest: boolean }): WithdrawalMode =>
   !terms.canWithdraw ? 'none' : terms.forfeitsInterest ? 'loss' : 'free';
 

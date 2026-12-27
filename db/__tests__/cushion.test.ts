@@ -1,8 +1,9 @@
 import { createTestDb } from './helpers/testDb';
 import { accounts } from '../schema';
-import { getCushion } from '../queries';
+import { getCushion, getDepositYields } from '../queries';
+import { effectiveRate } from '../../features/deposits/yield';
 import { readSavingsSettings, saveSavingsSettings } from '../savingsSettings';
-import { createCategory, createDeposit, createRecurring, updateRecurring, type NewDepositInput } from '../writes';
+import { createCategory, createDeposit, createRecurring, setDepositRate, updateAccount, updateRecurring, type NewDepositInput } from '../writes';
 
 const TODAY = '2026-03-11';
 const terms: Omit<NewDepositInput, 'name'> = {
@@ -50,6 +51,22 @@ describe('getCushion', () => {
     expect(cushion.plan?.surplus).toBe(10_000); // 50 000 card − 10 000 debt + 30 000 free − 60 000
     expect(cushion.savers.map((s) => s.accountId)).toEqual([high, low]);
     expect(cushion.source).toEqual({ accountId: card, available: 50_000 });
+  });
+});
+
+describe('getDepositYields', () => {
+  it('compares live deposits at the rate in force today, leaving out ended ones', async () => {
+    const { db } = await setup();
+    const id = await createDeposit(db, { ...terms, name: 'Now' }, TODAY);
+    await setDepositRate(db, id, '2026-03-10', 1000, TODAY);
+    await setDepositRate(db, id, '2026-03-12', 2000, TODAY);
+    await createDeposit(db, { ...terms, name: 'Ended', maturesAt: TODAY }, TODAY);
+    const archived = await createDeposit(db, { ...terms, name: 'Archived' }, TODAY);
+    await updateAccount(db, archived, { isArchived: true }, TODAY);
+
+    expect(await getDepositYields(db, 100_000_000, TODAY)).toMatchObject([
+      { accountId: id, annualRateBps: 1000, effectiveBps: effectiveRate(1000, 'monthly', 360) },
+    ]);
   });
 });
 
