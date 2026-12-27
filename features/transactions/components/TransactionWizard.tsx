@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,6 +47,11 @@ type TransactionWizardProps = {
   /** Writes the transaction and leaves the wizard; a rejection is shown and the choices stay. */
   onSubmit: (input: NewTransactionInput) => Promise<void>;
   onClose: () => void;
+  /**
+   * Set when the wizard files a bank statement row: what the row is, above the choices. The
+   * statement's account is then the preset one and cannot be changed.
+   */
+  filing?: ReactNode;
 };
 
 async function loadWizardData() {
@@ -123,7 +128,7 @@ function AccountTiles({ accounts, selectedId, onSelect }: { accounts: Account[];
   );
 }
 
-function WizardSteps({ preset, onSubmit, onClose, data }: TransactionWizardProps & { data: WizardData }) {
+function WizardSteps({ preset, onSubmit, onClose, filing, data }: TransactionWizardProps & { data: WizardData }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { today, accounts, lastUsed, usage } = data;
@@ -235,14 +240,18 @@ function WizardSteps({ preset, onSubmit, onClose, data }: TransactionWizardProps
   const transferStep = () => (
     <>
       {amountTitle}
-      <View className="gap-2">
-        <Text className="text-base font-medium text-gray-500">{t('transactions.fromAccount')}</Text>
-        <AccountTiles accounts={accounts} selectedId={accountId} onSelect={(id) => dispatch({ type: 'pickAccount', id })} />
-      </View>
-      <View className="gap-2">
-        <Text className="text-base font-medium text-gray-500">{t('transactions.toAccount')}</Text>
-        <AccountTiles accounts={accounts} selectedId={toAccountId} onSelect={(id) => dispatch({ type: 'pickToAccount', id })} />
-      </View>
+      {filing && preset?.accountId != null ? null : (
+        <View className="gap-2">
+          <Text className="text-base font-medium text-gray-500">{t('transactions.fromAccount')}</Text>
+          <AccountTiles accounts={accounts} selectedId={accountId} onSelect={(id) => dispatch({ type: 'pickAccount', id })} />
+        </View>
+      )}
+      {filing && preset?.toAccountId != null ? null : (
+        <View className="gap-2">
+          <Text className="text-base font-medium text-gray-500">{t('transactions.toAccount')}</Text>
+          <AccountTiles accounts={accounts} selectedId={toAccountId} onSelect={(id) => dispatch({ type: 'pickToAccount', id })} />
+        </View>
+      )}
       {accounts.length < 2 ? (
         <Text className="text-center text-base text-gray-500">{t('transactions.secondAccountNeeded')}</Text>
       ) : accountId != null && accountId === toAccountId ? (
@@ -280,9 +289,10 @@ function WizardSteps({ preset, onSubmit, onClose, data }: TransactionWizardProps
           <Chip
             icon="wallet-outline"
             label={accounts.find((a) => a.id === accountId)?.name ?? ''}
+            disabled={filing != null}
             onPress={() => dispatch({ type: 'openAccount' })}
           />
-          {categoryType === 'expense' ? (
+          {categoryType === 'expense' && !filing ? (
             <Chip
               icon={state.isUnplanned ? 'checkmark-circle' : 'alert-circle-outline'}
               label={t('transactions.unplannedShort')}
@@ -315,6 +325,7 @@ function WizardSteps({ preset, onSubmit, onClose, data }: TransactionWizardProps
         </TouchableOpacity>
         <Text className="text-lg font-semibold text-gray-900">{t(STEP_TITLES[step])}</Text>
       </View>
+      {filing}
       {step === 'amount' ? (
         amountStep()
       ) : (
