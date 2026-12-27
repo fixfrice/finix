@@ -22,6 +22,7 @@ import DepositFormScreen from '../features/deposits/screens/DepositFormScreen';
 import DepositDetailScreen from '../features/deposits/screens/DepositDetailScreen';
 import BudgetOverviewScreen from '../features/budgets/screens/BudgetOverviewScreen';
 import BudgetCategoryFormScreen from '../features/budgets/screens/BudgetCategoryFormScreen';
+import RecurringFormScreen from '../features/recurring/screens/RecurringFormScreen';
 import SettingsScreen from '../features/settings/screens/SettingsScreen';
 import SheetsSyncScreen from '../features/sheets/screens/SheetsSyncScreen';
 import CategoriesListScreen from '../features/categories/screens/CategoriesListScreen';
@@ -92,6 +93,11 @@ function BudgetsStackNavigator() {
         name="BudgetCategoryForm"
         component={BudgetCategoryFormScreen}
         options={{ presentation: 'modal', title: t('budgets.setBudget') }}
+      />
+      <BudgetsStack.Screen
+        name="RecurringForm"
+        component={RecurringFormScreen}
+        options={{ presentation: 'modal', title: t('recurring.add') }}
       />
     </BudgetsStack.Navigator>
   );

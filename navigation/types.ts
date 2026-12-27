@@ -33,6 +33,7 @@ export type AccountsStackParamList = {
 export type BudgetsStackParamList = {
   BudgetOverview: undefined;
   BudgetCategoryForm: { categoryId: number; categoryName: string; month: string; currentPlanned: number };
+  RecurringForm: { id?: number } | undefined;
 };
 
 export type SettingsStackParamList = {
