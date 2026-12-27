@@ -7,6 +7,7 @@ import {
   getNetWorth,
   getNetWorthAtMonthEnds,
   getTransactionsForMonth,
+  getTransactionSubject,
   lastUsedAccounts,
 } from '../queries';
 
@@ -107,6 +108,33 @@ describe('getTransactionsForMonth', () => {
     expect(await amounts(deposit.id)).toEqual([200, 1_000]);
     expect(await amounts(card.id)).toEqual([1_000]);
     expect(await amounts(cash.id)).toEqual([50, 200]);
+  });
+});
+
+describe('getTransactionSubject', () => {
+  it('names the category, or both accounts of a transfer', async () => {
+    const db = await createTestDb();
+    const [card, cash] = db
+      .insert(accounts)
+      .values([
+        { name: 'Card', type: 'card' },
+        { name: 'Cash', type: 'cash' },
+      ])
+      .returning()
+      .all();
+    const food = db.insert(categories).values({ name: 'Food', type: 'expense' }).returning().get();
+    const row = { date: '2026-03-01', amount: 100, accountId: card.id };
+    const [expense, transfer] = db
+      .insert(transactions)
+      .values([
+        { ...row, type: 'expense', categoryId: food.id },
+        { ...row, type: 'transfer', toAccountId: cash.id },
+      ])
+      .returning()
+      .all();
+
+    expect(await getTransactionSubject(db, expense.id)).toBe('Food');
+    expect(await getTransactionSubject(db, transfer.id)).toBe('Card → Cash');
   });
 });
 

@@ -6,6 +6,7 @@ import { getDb } from '../../../db/client';
 import { getCategories, getPlanVsActual, getUnplannedTotal, type PlanVsActualRow } from '../../../db/queries';
 import MonthSelector from '../../../shared/components/MonthSelector';
 import { useSelectedMonthStore } from '../../../shared/store/useSelectedMonthStore';
+import { useUndoStore } from '../../../shared/store/useUndoStore';
 import { DEFAULT_CATEGORY_COLOR, DEFAULT_CATEGORY_ICON, type IoniconName } from '../../../shared/theme/categoryPresets';
 import BudgetRow from '../components/BudgetRow';
 import BudgetSummaryCard from '../components/BudgetSummaryCard';
@@ -17,6 +18,7 @@ type Category = Awaited<ReturnType<typeof getCategories>>[number];
 export default function BudgetOverviewScreen({ navigation }: BudgetsStackScreenProps<'BudgetOverview'>) {
   const { t } = useTranslation();
   const { month, nextMonth, prevMonth } = useSelectedMonthStore();
+  const undone = useUndoStore((s) => s.undone);
   const [rows, setRows] = useState<PlanVsActualRow[]>([]);
   const [categories, setCategories] = useState<Map<number, Category>>(new Map());
   const [unplannedTotal, setUnplannedTotal] = useState(0);
@@ -39,7 +41,7 @@ export default function BudgetOverviewScreen({ navigation }: BudgetsStackScreenP
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+    }, [load, undone])
   );
 
   const summary = useMemo(() => summarizeBudget(rows), [rows]);

@@ -20,6 +20,7 @@ import { refreshCategoryMismatches } from '../categoryMismatches';
 import { displayAmount } from '../displayAmount';
 import { useSelectedMonthStore } from '../../../shared/store/useSelectedMonthStore';
 import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
+import { useUndoStore } from '../../../shared/store/useUndoStore';
 import { currentMonth, formatDayLabel, formatMonthName, shiftMonth } from '../../../shared/store/monthUtils';
 import { DEFAULT_CATEGORY_COLOR, DEFAULT_CATEGORY_ICON, type IoniconName } from '../../../shared/theme/categoryPresets';
 import { formatMoney } from '../../../lib/money';
@@ -70,6 +71,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
   const filtered = type !== 'all' || unplannedOnly || accountId !== null;
   const hasIssues = useIntegrityStore((s) => s.violations.length + s.depositViolations.length + s.categoryMismatches.length > 0);
 
+  const undone = useUndoStore((s) => s.undone);
   const [rows, setRows] = useState<TransactionListRow[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -102,7 +104,7 @@ export default function TransactionsListScreen({ navigation }: TransactionsStack
     useCallback(() => {
       load();
       void refreshCategoryMismatches();
-    }, [load])
+    }, [load, undone])
   );
 
   const accountNameById = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);

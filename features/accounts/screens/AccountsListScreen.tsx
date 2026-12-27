@@ -8,6 +8,7 @@ import { formatMoney, formatRate } from '../../../lib/money';
 import { currentDate } from '../../../shared/store/monthUtils';
 import Money from '../../../shared/components/Money';
 import AccountRow from '../components/AccountRow';
+import { useUndoStore } from '../../../shared/store/useUndoStore';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
 type Account = Awaited<ReturnType<typeof getAccountsWithBalances>>[number];
@@ -18,6 +19,7 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
   const [deposits, setDeposits] = useState(new Map<number, DepositSummary>());
   const [loading, setLoading] = useState(true);
 
+  const undone = useUndoStore((s) => s.undone);
   const load = useCallback(async () => {
     const [rows, summaries] = await Promise.all([getAccountsWithBalances(getDb()), getDepositSummaries(getDb(), currentDate())]);
     setAccounts(rows);
@@ -28,7 +30,7 @@ export default function AccountsListScreen({ navigation }: AccountsStackScreenPr
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+    }, [load, undone])
   );
 
   const netWorth = accounts.reduce((sum, a) => sum + (a.balance ?? 0), 0);

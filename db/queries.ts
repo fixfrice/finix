@@ -1,4 +1,5 @@
 import { eq, and, or, ne, gte, inArray, sql, desc } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from './types';
 import { accounts, categories, budgets, transactions, accountBalances, depositTerms, depositRates } from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
@@ -13,6 +14,22 @@ export async function getCategories(db: Db, opts?: { includeArchived?: boolean }
     .from(categories)
     .where(eq(categories.isArchived, false))
     .orderBy(categories.type, categories.sortOrder);
+}
+
+/** What a transaction is about in one line: its category, or «from → to» for a transfer. */
+export async function getTransactionSubject(db: Db, id: number): Promise<string> {
+  const from = alias(accounts, 'from_account');
+  const to = alias(accounts, 'to_account');
+  const row = db
+    .select({ category: categories.name, from: from.name, to: to.name })
+    .from(transactions)
+    .innerJoin(from, eq(from.id, transactions.accountId))
+    .leftJoin(to, eq(to.id, transactions.toAccountId))
+    .leftJoin(categories, eq(categories.id, transactions.categoryId))
+    .where(eq(transactions.id, id))
+    .get();
+  if (!row) return '';
+  return row.to != null ? `${row.from} → ${row.to}` : row.category ?? row.from;
 }
 
 export type CategoryMismatch = {

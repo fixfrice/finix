@@ -14,6 +14,7 @@ import DateField from '../../../shared/components/DateField';
 import TransactionRow from '../../transactions/components/TransactionRow';
 import { displayAmount } from '../../transactions/displayAmount';
 import { historyKind } from '../history';
+import { useUndoStore } from '../../../shared/store/useUndoStore';
 import type { AccountsStackScreenProps } from '../../../navigation/types';
 
 type Details = NonNullable<Awaited<ReturnType<typeof getDepositDetails>>>;
@@ -38,6 +39,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
   const [rateFrom, setRateFrom] = useState(currentDate());
   const [error, setError] = useState<string | null>(null);
 
+  const undone = useUndoStore((s) => s.undone);
   const load = useCallback(async () => {
     const db = getDb();
     const [d, rows, accounts] = await Promise.all([
@@ -53,7 +55,7 @@ export default function DepositDetailScreen({ route, navigation }: AccountsStack
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+    }, [load, undone])
   );
 
   useEffect(() => {

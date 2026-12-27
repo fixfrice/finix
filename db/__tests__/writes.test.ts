@@ -30,6 +30,15 @@ describe('writes run atomically', () => {
     expect(rowsOn(db, card.id)).toHaveLength(1);
   });
 
+  it('returns the id of the new row, so exactly that one can be taken back', async () => {
+    const { db, card } = await setup();
+    const row = { date: '2026-03-01', amount: 100, type: 'expense' as const, accountId: card.id };
+    const first = await createTransaction(db, row, TODAY);
+    const second = await createTransaction(db, row, TODAY);
+    await deleteTransaction(db, second, TODAY);
+    expect(rowsOn(db, card.id).map((r) => r.id)).toEqual([first]);
+  });
+
   it('rejects a deposit overdraft and writes nothing', async () => {
     const { db, deposit } = await setup();
     await expect(

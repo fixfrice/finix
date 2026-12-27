@@ -12,6 +12,7 @@ import type {
   SettingsStackParamList,
   TransactionsStackParamList,
 } from './types';
+import UndoBar from '../features/transactions/components/UndoBar';
 import TransactionsListScreen from '../features/transactions/screens/TransactionsListScreen';
 import TransactionFormScreen from '../features/transactions/screens/TransactionFormScreen';
 import TransactionWizardScreen from '../features/transactions/screens/TransactionWizardScreen';
@@ -125,6 +126,8 @@ function SettingsStackNavigator() {
 const Tab = createBottomTabNavigator<RootTabParamList>();
 // Space under the floating tab bar, above the system navigation area.
 const TAB_BAR_GAP = 8;
+// Keeps the undo bar above the round «+» button, so the next entry can start at once.
+const FAB_SPACE = 88;
 
 function TabIcon({ name, color, focused }: { name: keyof typeof Ionicons.glyphMap; color: string; focused: boolean }) {
   return (
@@ -146,83 +149,87 @@ function TabIcon({ name, color, focused }: { name: keyof typeof Ionicons.glyphMa
 export default function RootNavigator() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = 72 + TAB_BAR_GAP + insets.bottom;
   return (
-    <Tab.Navigator
-      safeAreaInsets={{ bottom: 0 }}
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: palette.accent,
-        tabBarInactiveTintColor: palette.textSecondary,
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
-        tabBarStyle: {
-          backgroundColor: palette.background,
-          borderTopWidth: 0,
-          elevation: 0,
-          height: 72 + TAB_BAR_GAP + insets.bottom,
-          paddingTop: 8,
-          paddingBottom: 8 + TAB_BAR_GAP + insets.bottom,
-          paddingHorizontal: 12,
-        },
-        tabBarBackground: () => (
-          <View
-            style={{
-              position: 'absolute',
-              left: 12,
-              right: 12,
-              top: 0,
-              bottom: TAB_BAR_GAP + insets.bottom,
-              borderRadius: 28,
-              backgroundColor: palette.card,
-              shadowColor: '#1e3a8a',
-              shadowOpacity: 0.08,
-              shadowRadius: 16,
-              shadowOffset: { width: 0, height: 4 },
-              elevation: 8,
-            }}
-          />
-        ),
-      }}
-    >
-      <Tab.Screen
-        name="TransactionsTab"
-        component={TransactionsStackNavigator}
-        options={{
-          title: t('tabs.transactions'),
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'list' : 'list-outline'} color={color} focused={focused} />
+    <View className="flex-1">
+      <Tab.Navigator
+        safeAreaInsets={{ bottom: 0 }}
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: palette.accent,
+          tabBarInactiveTintColor: palette.textSecondary,
+          tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+          tabBarStyle: {
+            backgroundColor: palette.background,
+            borderTopWidth: 0,
+            elevation: 0,
+            height: tabBarHeight,
+            paddingTop: 8,
+            paddingBottom: 8 + TAB_BAR_GAP + insets.bottom,
+            paddingHorizontal: 12,
+          },
+          tabBarBackground: () => (
+            <View
+              style={{
+                position: 'absolute',
+                left: 12,
+                right: 12,
+                top: 0,
+                bottom: TAB_BAR_GAP + insets.bottom,
+                borderRadius: 28,
+                backgroundColor: palette.card,
+                shadowColor: '#1e3a8a',
+                shadowOpacity: 0.08,
+                shadowRadius: 16,
+                shadowOffset: { width: 0, height: 4 },
+                elevation: 8,
+              }}
+            />
           ),
         }}
-      />
-      <Tab.Screen
-        name="AccountsTab"
-        component={AccountsStackNavigator}
-        options={{
-          title: t('tabs.accounts'),
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'wallet' : 'wallet-outline'} color={color} focused={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="BudgetsTab"
-        component={BudgetsStackNavigator}
-        options={{
-          title: t('tabs.budgets'),
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'pie-chart' : 'pie-chart-outline'} color={color} focused={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="SettingsTab"
-        component={SettingsStackNavigator}
-        options={{
-          title: t('tabs.settings'),
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'settings' : 'settings-outline'} color={color} focused={focused} />
-          ),
-        }}
-      />
-    </Tab.Navigator>
+      >
+        <Tab.Screen
+          name="TransactionsTab"
+          component={TransactionsStackNavigator}
+          options={{
+            title: t('tabs.transactions'),
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon name={focused ? 'list' : 'list-outline'} color={color} focused={focused} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="AccountsTab"
+          component={AccountsStackNavigator}
+          options={{
+            title: t('tabs.accounts'),
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon name={focused ? 'wallet' : 'wallet-outline'} color={color} focused={focused} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="BudgetsTab"
+          component={BudgetsStackNavigator}
+          options={{
+            title: t('tabs.budgets'),
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon name={focused ? 'pie-chart' : 'pie-chart-outline'} color={color} focused={focused} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="SettingsTab"
+          component={SettingsStackNavigator}
+          options={{
+            title: t('tabs.settings'),
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon name={focused ? 'settings' : 'settings-outline'} color={color} focused={focused} />
+            ),
+          }}
+        />
+      </Tab.Navigator>
+      <UndoBar bottom={tabBarHeight + FAB_SPACE} />
+    </View>
   );
 }

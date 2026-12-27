@@ -139,11 +139,12 @@ function assertDistinctTransferAccounts(input: NewTransactionInput): void {
   }
 }
 
-export async function createTransaction(db: Db, input: NewTransactionInput, today: string): Promise<void> {
-  db.transaction((tx) => insertTransaction(tx, input, today));
+/** Returns the id of the new transaction. */
+export async function createTransaction(db: Db, input: NewTransactionInput, today: string): Promise<number> {
+  return db.transaction((tx) => insertTransaction(tx, input, today));
 }
 
-function insertTransaction(tx: DbTx, input: NewTransactionInput, today: string): void {
+function insertTransaction(tx: DbTx, input: NewTransactionInput, today: string): number {
   assertDistinctTransferAccounts(input);
   const effect: TransactionEffectInput = {
     type: input.type,
@@ -154,8 +155,9 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput, today: string):
 
   const touches = touchedAccountIds(effect).map((accountId) => touch(accountId, effect, null));
 
-  guardedWrite(tx, today, touches, () =>
-    tx.insert(transactions).values({
+  let id = 0;
+  guardedWrite(tx, today, touches, () => {
+    id = tx.insert(transactions).values({
       date: input.date,
       amount: input.amount,
       type: input.type,
@@ -164,8 +166,9 @@ function insertTransaction(tx: DbTx, input: NewTransactionInput, today: string):
       toAccountId: input.toAccountId ?? null,
       isUnplanned: input.isUnplanned ?? false,
       note: input.note ?? null,
-    }).run()
-  );
+    }).returning({ id: transactions.id }).get().id;
+  });
+  return id;
 }
 
 /**

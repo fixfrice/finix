@@ -14,6 +14,7 @@ import {
 import { exportBackup, importBackup } from '../../backup/backup';
 import { describeViolations } from '../../../db/pragmas';
 import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
+import { useUndoStore } from '../../../shared/store/useUndoStore';
 import { catchUpInterest, refreshDepositViolations } from '../../deposits/catchUp';
 import { syncEverything } from '../../sheets/sync';
 import { refreshCategoryMismatches } from '../../transactions/categoryMismatches';
@@ -68,6 +69,8 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
           title={t('settings.importBackup')}
           onPress={async () => {
             setStatus(t('settings.importStarting'));
+            // The restored data may hold another transaction under the same id.
+            useUndoStore.getState().dismiss();
             const result = await importBackup();
             // The restore paused the catch-up; run it on whichever data is now live.
             catchUpInterest();
