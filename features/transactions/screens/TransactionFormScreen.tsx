@@ -35,7 +35,8 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [accountId, setAccountId] = useState<number | null>(null);
   const [toAccountId, setToAccountId] = useState<number | null>(null);
-  const [categoryId, setCategoryId] = useState<number | null>(null);
+  // Per type: an expense category must not stay on a transaction turned into income.
+  const [categoryIds, setCategoryIds] = useState<{ income: number | null; expense: number | null }>({ income: null, expense: null });
   const [note, setNote] = useState('');
   const [isUnplanned, setIsUnplanned] = useState(false);
   const [showMore, setShowMore] = useState(false);
@@ -60,7 +61,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
         setDate(tx.date);
         setAccountId(tx.accountId);
         setToAccountId(tx.toAccountId);
-        setCategoryId(tx.categoryId);
+        if (tx.type !== 'transfer') setCategoryIds({ income: null, expense: null, [tx.type]: tx.categoryId });
         setNote(tx.note ?? '');
         setIsUnplanned(tx.isUnplanned);
         setIsAccrual(tx.source === 'interest');
@@ -69,11 +70,13 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
     })();
   }, [id]);
 
-  const categoryOptions = categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense'));
+  const categoryType = type === 'income' ? 'income' : 'expense';
+  const categoryId = categoryIds[categoryType];
+  const categoryOptions = categories.filter((c) => c.type === categoryType);
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }));
 
   const handleCreateCategory = async (name: string): Promise<number> => {
-    const created = await createCategory(getDb(), { name, type: type === 'income' ? 'income' : 'expense' });
+    const created = await createCategory(getDb(), { name, type: categoryType });
     const fresh = await getCategories(getDb());
     setCategories(fresh);
     return created.id;
@@ -229,7 +232,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
                 <CategoryGrid
                   categories={categoryOptions}
                   selectedId={categoryId}
-                  onSelect={setCategoryId}
+                  onSelect={(picked) => setCategoryIds((prev) => ({ ...prev, [categoryType]: picked }))}
                   onCreate={handleCreateCategory}
                 />
               </View>
