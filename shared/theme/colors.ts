@@ -16,6 +16,8 @@ export const palette = {
   expense: '#dc2626', // red-600
 } as const;
 
+export const TRANSFER_COLOR = '#6366f1'; // indigo-500
+
 // Badge colors per account type, used for the circular icon badges on account rows.
 export const accountTypeBadge = {
   cash: '#10b981', // emerald-500

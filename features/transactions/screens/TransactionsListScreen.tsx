@@ -23,6 +23,7 @@ import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
 import { useUndoStore } from '../../../shared/store/useUndoStore';
 import { currentMonth, formatDayLabel, formatMonthName, shiftMonth } from '../../../shared/store/monthUtils';
 import { DEFAULT_CATEGORY_COLOR, DEFAULT_CATEGORY_ICON, type IoniconName } from '../../../shared/theme/categoryPresets';
+import { TRANSFER_COLOR } from '../../../shared/theme/colors';
 import { formatMoney } from '../../../lib/money';
 import { useTransactionFiltersStore, type TypeFilter } from '../store/useTransactionFiltersStore';
 import type { TransactionsStackScreenProps } from '../../../navigation/types';
@@ -32,7 +33,6 @@ type Account = Awaited<ReturnType<typeof getAccountsWithBalances>>[number];
 type Category = Awaited<ReturnType<typeof getCategories>>[number];
 
 const HISTORY_MONTHS = 6;
-const TRANSFER_COLOR = '#6366f1';
 const cardShadow = { shadowColor: '#1e3a8a', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 };
 
 function Chip({ label, icon, active, onPress }: { label: string; icon?: IoniconName; active: boolean; onPress: () => void }) {

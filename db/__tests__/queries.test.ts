@@ -2,6 +2,7 @@ import { createTestDb } from './helpers/testDb';
 import { accounts, categories, transactions } from '../schema';
 import {
   categoryUsage,
+  getAccountTransactions,
   getCategoryMismatches,
   getMonthTotals,
   getNetWorth,
@@ -244,5 +245,26 @@ describe('categoryUsage', () => {
 
     expect(await categoryUsage(db, 'expense', '2026-01-01')).toEqual(new Map([[food.id, 2]]));
     expect(await categoryUsage(db, 'income', '2026-01-01')).toEqual(new Map([[salary.id, 1]]));
+  });
+});
+
+describe('getAccountTransactions', () => {
+  it('takes both sides of a transfer within the range, ends included, newest first', async () => {
+    const db = await createTestDb();
+    const [card, cash] = db.insert(accounts).values([{ name: 'Card', type: 'card' }, { name: 'Cash', type: 'cash' }]).returning().all();
+    const row = { amount: 100, type: 'expense' as const, accountId: card.id };
+    db.insert(transactions)
+      .values([
+        { ...row, date: '2026-01-31' },
+        { ...row, date: '2026-02-01' },
+        { ...row, date: '2026-02-28', type: 'transfer', accountId: cash.id, toAccountId: card.id },
+        { ...row, date: '2026-02-28', accountId: cash.id },
+        { ...row, date: '2026-02-28' },
+        { ...row, date: '2026-03-01' },
+      ])
+      .run();
+
+    const rows = await getAccountTransactions(db, card.id, { start: '2026-02-01', end: '2026-02-28' });
+    expect(rows.map((r) => r.id)).toEqual([5, 3, 2]);
   });
 });

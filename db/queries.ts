@@ -17,6 +17,7 @@ import {
 import { signedEffectOnAccount } from './balanceEffects';
 import type { ImportContext, Target } from '../features/import/plan';
 import { shiftDays, shiftMonth } from '../shared/store/monthUtils';
+import type { DateRange } from '../shared/store/period';
 import { forecastToYearEnd, nextAccrual, rateOn, type BalanceEvent } from '../features/deposits/interest';
 
 export async function getCategories(db: Db, opts?: { includeArchived?: boolean }) {
@@ -394,6 +395,21 @@ export async function getTransactionsForMonth(db: Db, filters: TransactionFilter
     .select()
     .from(transactions)
     .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(transactions.date), desc(transactions.id));
+}
+
+/** Everything that touched the account in the range, both days inclusive, newest first. */
+export async function getAccountTransactions(db: Db, accountId: number, { start, end }: DateRange) {
+  return db
+    .select()
+    .from(transactions)
+    .where(
+      and(
+        or(eq(transactions.accountId, accountId), eq(transactions.toAccountId, accountId)),
+        gte(transactions.date, start),
+        lte(transactions.date, end)
+      )
+    )
     .orderBy(desc(transactions.date), desc(transactions.id));
 }
 
