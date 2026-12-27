@@ -1,7 +1,17 @@
-import { eq, and, or, ne, gte, inArray, sql, desc } from 'drizzle-orm';
+import { eq, and, or, ne, gte, inArray, isNotNull, sql, desc } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from './types';
-import { accounts, categories, budgets, transactions, accountBalances, depositTerms, depositRates } from './schema';
+import {
+  accounts,
+  categories,
+  budgets,
+  transactions,
+  accountBalances,
+  depositTerms,
+  depositRates,
+  recurringExpenses,
+  recurringPayments,
+} from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
 import { forecastToYearEnd, nextAccrual, rateOn, type BalanceEvent } from '../features/deposits/interest';
 
@@ -214,6 +224,62 @@ export async function getUnplannedTotal(db: Db, month: string): Promise<number> 
         sql`strftime('%Y-%m', ${transactions.date}) = ${month}`
       )
     );
+  return row?.total ?? 0;
+}
+
+export type Obligation = {
+  id: number;
+  name: string;
+  amount: number;
+  dayOfMonth: number;
+  icon: string | null;
+  color: string | null;
+  /** What the month's payment really came to; null while unpaid. */
+  paidAmount: number | null;
+};
+
+/**
+ * Templates of one month ('YYYY-MM'): live ones from the month they were created in, and any
+ * template, archived too, in a month it was paid for.
+ */
+export async function getObligations(db: Db, month: string): Promise<Obligation[]> {
+  return db
+    .select({
+      id: recurringExpenses.id,
+      name: recurringExpenses.name,
+      amount: recurringExpenses.amount,
+      dayOfMonth: recurringExpenses.dayOfMonth,
+      icon: categories.icon,
+      color: categories.color,
+      paidAmount: transactions.amount,
+    })
+    .from(recurringExpenses)
+    .innerJoin(categories, eq(categories.id, recurringExpenses.categoryId))
+    .leftJoin(
+      recurringPayments,
+      and(eq(recurringPayments.recurringId, recurringExpenses.id), eq(recurringPayments.month, month))
+    )
+    .leftJoin(transactions, eq(transactions.id, recurringPayments.transactionId))
+    .where(
+      or(
+        isNotNull(recurringPayments.id),
+        and(
+          eq(recurringExpenses.isArchived, false),
+          // created_at is UTC, months on screen are local.
+          sql`strftime('%Y-%m', ${recurringExpenses.createdAt}, 'localtime') <= ${month}`
+        )
+      )
+    )
+    .orderBy(recurringExpenses.dayOfMonth, recurringExpenses.id);
+}
+
+/** What the live templates cost per month. */
+export async function monthlyObligations(db: Db): Promise<number> {
+  const row = db
+    .select({ total: sql<number>`COALESCE(SUM(${recurringExpenses.amount}), 0)` })
+    .from(recurringExpenses)
+    .where(eq(recurringExpenses.isArchived, false))
+    .get();
   return row?.total ?? 0;
 }
 

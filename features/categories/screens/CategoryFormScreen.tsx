@@ -103,6 +103,7 @@ export default function CategoryFormScreen({ route, navigation }: SettingsStackS
                 t('categories.inUseMessage', {
                   transactionCount: e.transactionCount,
                   budgetCount: e.budgetCount,
+                  recurringCount: e.recurringCount,
                 }),
                 [
                   { text: t('common.cancel'), style: 'cancel' },

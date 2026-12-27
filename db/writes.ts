@@ -1,6 +1,16 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from './types';
-import { accounts, transactions, budgets, categories, accountBalances, depositTerms, depositRates } from './schema';
+import {
+  accounts,
+  transactions,
+  budgets,
+  categories,
+  accountBalances,
+  depositTerms,
+  depositRates,
+  recurringExpenses,
+  recurringPayments,
+} from './schema';
 import { signedEffectOnAccount, touchedAccountIds, type TransactionEffectInput } from './balanceEffects';
 import { DEFAULT_CATEGORY_ICON, DEFAULT_CATEGORY_COLOR } from '../shared/theme/categoryPresets';
 import { accrueDeposits } from './interest';
@@ -224,6 +234,8 @@ export async function updateTransaction(db: Db, id: number, edit: NewTransaction
         .where(eq(transactions.id, id))
         .run()
     );
+    // An income or a transfer pays no obligation.
+    if (input.type !== 'expense') tx.delete(recurringPayments).where(eq(recurringPayments.transactionId, id)).run();
   });
 }
 
@@ -315,13 +327,17 @@ export class CategoryInUseError extends Error {
   categoryId: number;
   transactionCount: number;
   budgetCount: number;
+  recurringCount: number;
 
-  constructor(categoryId: number, transactionCount: number, budgetCount: number) {
-    super(`Category ${categoryId} is referenced by ${transactionCount} transaction(s) and ${budgetCount} budget(s)`);
+  constructor(categoryId: number, transactionCount: number, budgetCount: number, recurringCount: number) {
+    super(
+      `Category ${categoryId} is referenced by ${transactionCount} transaction(s), ${budgetCount} budget(s) and ${recurringCount} recurring expense(s)`
+    );
     this.name = 'CategoryInUseError';
     this.categoryId = categoryId;
     this.transactionCount = transactionCount;
     this.budgetCount = budgetCount;
+    this.recurringCount = recurringCount;
   }
 }
 
@@ -358,7 +374,7 @@ export async function updateCategory(db: Db, id: number, input: UpdateCategoryIn
 }
 
 /**
- * Hard-deletes a category only if nothing references it (transactions or budgets). Throws
+ * Hard-deletes a category only if nothing references it (transactions, budgets, recurring expenses). Throws
  * CategoryInUseError otherwise -- the caller should catch this and offer
  * updateCategory(id, { isArchived: true }) as the alternative, same "typed error, caller
  * decides the fallback" pattern as InsufficientFundsError. No functional distinction based on
@@ -378,15 +394,74 @@ export async function deleteCategory(db: Db, id: number): Promise<void> {
       .where(eq(budgets.categoryId, id))
       .get();
 
+    const recurringCountRow = tx
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(recurringExpenses)
+      .where(eq(recurringExpenses.categoryId, id))
+      .get();
+
     const transactionCount = txCountRow?.count ?? 0;
     const budgetCount = budgetCountRow?.count ?? 0;
+    const recurringCount = recurringCountRow?.count ?? 0;
 
-    if (transactionCount > 0 || budgetCount > 0) {
-      throw new CategoryInUseError(id, transactionCount, budgetCount);
+    if (transactionCount > 0 || budgetCount > 0 || recurringCount > 0) {
+      throw new CategoryInUseError(id, transactionCount, budgetCount, recurringCount);
     }
 
     tx.delete(categories).where(eq(categories.id, id)).run();
   });
+}
+
+export type RecurringInput = {
+  name: string;
+  amount: number;
+  dayOfMonth: number;
+  accountId: number;
+  categoryId: number;
+};
+
+export async function createRecurring(db: Db, input: RecurringInput): Promise<number> {
+  return db.insert(recurringExpenses).values(input).returning({ id: recurringExpenses.id }).get().id;
+}
+
+/** Payments already made keep their amount, account and category: they are transactions of their own. */
+export async function updateRecurring(
+  db: Db,
+  id: number,
+  input: Partial<RecurringInput> & { isArchived?: boolean }
+): Promise<void> {
+  db.update(recurringExpenses).set(input).where(eq(recurringExpenses.id, id)).run();
+}
+
+const paymentOf = (db: Db | DbTx, recurringId: number, month: string) =>
+  db
+    .select({ transactionId: recurringPayments.transactionId })
+    .from(recurringPayments)
+    .where(and(eq(recurringPayments.recurringId, recurringId), eq(recurringPayments.month, month)))
+    .get();
+
+/**
+ * Pays a template for `month` with an expense dated today and returns the expense's id. A month
+ * already paid is left as it is, so a double tap cannot spend twice.
+ */
+export async function payRecurring(db: Db, recurringId: number, month: string, today: string): Promise<number> {
+  return db.transaction((tx) => {
+    const paid = paymentOf(tx, recurringId, month);
+    if (paid) return paid.transactionId;
+    const template = tx.select().from(recurringExpenses).where(eq(recurringExpenses.id, recurringId)).get();
+    if (!template) throw new Error(`Recurring expense ${recurringId} not found`);
+
+    const { name, amount, accountId, categoryId } = template;
+    const transactionId = insertTransaction(tx, { date: today, amount, type: 'expense', accountId, categoryId, note: name }, today);
+    tx.insert(recurringPayments).values({ recurringId, month, transactionId }).run();
+    return transactionId;
+  });
+}
+
+/** Deletes the expense that paid `month`; the mark goes with it by cascade. */
+export async function unpayRecurring(db: Db, recurringId: number, month: string, today: string): Promise<void> {
+  const paid = paymentOf(db, recurringId, month);
+  if (paid) await deleteTransaction(db, paid.transactionId, today);
 }
 
 export type DepositTermsInput = {
