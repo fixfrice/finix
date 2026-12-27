@@ -1,26 +1,37 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { FlatList, Text, View } from 'react-native';
+import { SectionList, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
-import { getPlanVsActual, getUnplannedTotal, type PlanVsActualRow as PlanVsActualRowData } from '../../../db/queries';
+import { getCategories, getPlanVsActual, getUnplannedTotal, type PlanVsActualRow } from '../../../db/queries';
 import MonthSelector from '../../../shared/components/MonthSelector';
 import { useSelectedMonthStore } from '../../../shared/store/useSelectedMonthStore';
-import PlanVsActualRow from '../components/PlanVsActualRow';
-import PlanVsActualChart from '../components/PlanVsActualChart';
-import UnplannedSummaryCard from '../components/UnplannedSummaryCard';
+import { DEFAULT_CATEGORY_COLOR, DEFAULT_CATEGORY_ICON, type IoniconName } from '../../../shared/theme/categoryPresets';
+import BudgetRow from '../components/BudgetRow';
+import BudgetSummaryCard from '../components/BudgetSummaryCard';
+import { summarizeBudget } from '../summary';
 import type { BudgetsStackScreenProps } from '../../../navigation/types';
+
+type Category = Awaited<ReturnType<typeof getCategories>>[number];
 
 export default function BudgetOverviewScreen({ navigation }: BudgetsStackScreenProps<'BudgetOverview'>) {
   const { t } = useTranslation();
   const { month, nextMonth, prevMonth } = useSelectedMonthStore();
-  const [rows, setRows] = useState<PlanVsActualRowData[]>([]);
+  const [rows, setRows] = useState<PlanVsActualRow[]>([]);
+  const [categories, setCategories] = useState<Map<number, Category>>(new Map());
   const [unplannedTotal, setUnplannedTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const [planVsActual, unplanned] = await Promise.all([getPlanVsActual(getDb(), month), getUnplannedTotal(getDb(), month)]);
-    setRows(planVsActual);
+    const [planVsActual, all, unplanned] = await Promise.all([
+      getPlanVsActual(getDb(), month),
+      getCategories(getDb(), { includeArchived: true }),
+      getUnplannedTotal(getDb(), month),
+    ]);
+    const byId = new Map(all.map((c) => [c.id, c]));
+    // An archived category stays only in the months where it has a limit or spending.
+    setRows(planVsActual.filter((r) => r.planned > 0 || r.actual > 0 || !byId.get(r.categoryId)?.isArchived));
+    setCategories(byId);
     setUnplannedTotal(unplanned);
     setLoading(false);
   }, [month]);
@@ -31,17 +42,35 @@ export default function BudgetOverviewScreen({ navigation }: BudgetsStackScreenP
     }, [load])
   );
 
+  const summary = useMemo(() => summarizeBudget(rows), [rows]);
+  const sections = [
+    { title: t('budgets.withLimit'), data: summary.limited },
+    { title: t('budgets.withoutLimit'), data: summary.unlimited },
+  ].filter((s) => s.data.length > 0);
+
   return (
-    <View className="flex-1 bg-white">
-      <MonthSelector month={month} onPrev={prevMonth} onNext={nextMonth} />
-      <UnplannedSummaryCard total={unplannedTotal} />
-      <PlanVsActualChart rows={rows} />
-      <FlatList
-        data={rows}
-        keyExtractor={(item) => `plan-${item.categoryId}`}
-        renderItem={({ item }) => (
-          <PlanVsActualRow
+    <SectionList
+      className="flex-1 bg-[#f4f6fd]"
+      sections={sections}
+      keyExtractor={(item) => `plan-${item.categoryId}`}
+      stickySectionHeadersEnabled={false}
+      contentContainerStyle={{ paddingBottom: 24 }}
+      ListHeaderComponent={
+        <View className="pt-2">
+          <MonthSelector month={month} onPrev={prevMonth} onNext={nextMonth} />
+          {loading ? null : <BudgetSummaryCard summary={summary} unplanned={unplannedTotal} />}
+        </View>
+      }
+      renderSectionHeader={({ section }) => (
+        <Text className="px-5 pb-2 pt-3 text-sm font-semibold text-slate-500">{section.title}</Text>
+      )}
+      renderItem={({ item }) => {
+        const category = categories.get(item.categoryId);
+        return (
+          <BudgetRow
             row={item}
+            icon={(category?.icon as IoniconName | null) ?? DEFAULT_CATEGORY_ICON}
+            color={category?.color ?? DEFAULT_CATEGORY_COLOR}
             onPress={() =>
               navigation.navigate('BudgetCategoryForm', {
                 categoryId: item.categoryId,
@@ -51,9 +80,9 @@ export default function BudgetOverviewScreen({ navigation }: BudgetsStackScreenP
               })
             }
           />
-        )}
-        ListEmptyComponent={!loading ? <Text className="mt-8 text-center text-gray-400">{t('budgets.empty')}</Text> : null}
-      />
-    </View>
+        );
+      }}
+      ListEmptyComponent={!loading ? <Text className="mt-8 text-center text-gray-400">{t('budgets.empty')}</Text> : null}
+    />
   );
 }
