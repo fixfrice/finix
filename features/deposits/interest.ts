@@ -1,6 +1,8 @@
 // Pure interest math for deposits: no db or native imports. Amounts are integer tiyn, rates are
 // basis points, dates are 'YYYY-MM-DD'. Products are summed in BigInt, so no float is involved.
 
+import { dayInMonth, fromDay, toDay } from './schedule';
+
 export type BalanceEvent = { date: string; amount: number };
 export type Rate = { validFrom: string; annualRateBps: number };
 /** Days in the bank's year; the days of a period are always counted as they are. */
@@ -19,11 +21,6 @@ export type ExistingAccrual = { amount: number; edited: boolean };
 
 /** Days between money landing (or leaving) and it starting (or stopping) to earn. 0 = the same day. */
 export const EARNING_LAG_DAYS = 0;
-
-const DAY_MS = 86_400_000;
-
-const toDay = (date: string) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / DAY_MS;
-const fromDay = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
 
 /**
  * Interest on the daily balance over [start, end): each day earns balance × rate in force that
@@ -63,12 +60,6 @@ export function rateOn(rates: Rate[], date: string): number | null {
   return found?.annualRateBps ?? null;
 }
 
-/** Accrual date in a month: accrualDay, or the month's last day when the month is shorter. */
-function scheduledAccrual(year: number, monthIndex: number, accrualDay: number): number {
-  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-  return Date.UTC(year, monthIndex, Math.min(accrualDay, lastDay)) / DAY_MS;
-}
-
 /**
  * Accrual periods that end on or before `until`. The first starts at openedAt; each ends on the
  * next scheduled accrual date, the last one on maturity. A period cut by maturity keeps the label
@@ -80,11 +71,11 @@ export function accrualPeriods(terms: AccrualTerms, until: string): Period[] {
   const matures = terms.maturesAt ? toDay(terms.maturesAt) : Infinity;
   const year = +terms.openedAt.slice(0, 4);
   let month = +terms.openedAt.slice(5, 7) - 1;
-  if (scheduledAccrual(year, month, terms.accrualDay) <= opened) month++;
+  if (dayInMonth(year, month, terms.accrualDay) <= opened) month++;
 
   const periods: Period[] = [];
   for (let start = opened; start < matures; month++) {
-    const scheduled = scheduledAccrual(year, month, terms.accrualDay);
+    const scheduled = dayInMonth(year, month, terms.accrualDay);
     const end = Math.min(scheduled, matures);
     if (end > limit) break;
     periods.push({ period: fromDay(scheduled).slice(0, 7), start: fromDay(start), end: fromDay(end) });
