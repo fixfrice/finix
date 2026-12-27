@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { getDb } from '../../../db/client';
 import { readSavingsSettings, saveSavingsSettings, type SavingsSettings as Values } from '../../../db/savingsSettings';
+import { enableReminders } from '../../deposits/notifications';
 import { palette } from '../../../shared/theme/colors';
 
 type StepperProps = { label: string; value: number; min: number; max: number; onChange: (value: number) => void };
@@ -45,6 +46,7 @@ export default function SavingsSettings() {
   const change = (update: Partial<Values>) => {
     saveSavingsSettings(getDb(), update);
     setValues({ ...values, ...update });
+    if (update.remindDaysBefore != null) void enableReminders();
   };
   return (
     <>

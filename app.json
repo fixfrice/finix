@@ -27,6 +27,13 @@
       "expo-sqlite",
       "expo-localization",
       "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#2563eb"
+        }
+      ],
       "@react-native-community/datetimepicker",
       "./plugins/withReleaseSigning",
       "./plugins/withDevVariant"

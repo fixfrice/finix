@@ -8,6 +8,7 @@ import { toMajorUnits, toMinorUnits } from '../../../lib/money';
 import { writeErrorText } from '../../../shared/writeErrorText';
 import DayCountField from '../components/DayCountField';
 import type { DayCount } from '../interest';
+import { enableReminders, replanReminders } from '../notifications';
 import { parseConditions, parseTerms, withdrawalMode, type WithdrawalMode } from '../termsForm';
 import { currentDate, formatFullDate } from '../../../shared/store/monthUtils';
 import { nextRenewal } from '../schedule';
@@ -117,6 +118,8 @@ export default function DepositFormScreen({ route, navigation }: AccountsStackSc
     setSaving(true);
     try {
       await write();
+      const ends = typeof conditions !== 'string' && (conditions.autoRenew || conditions.maturesAt != null);
+      void (ends ? enableReminders() : replanReminders());
       navigation.goBack();
     } catch (e) {
       console.warn('[deposits] save failed', e);

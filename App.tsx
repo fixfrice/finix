@@ -14,6 +14,7 @@ import { getDb } from './db/client';
 import { migrateWithForeignKeys } from './db/pragmas';
 import { seedDefaultCategories } from './db/seed';
 import { catchUpInterest } from './features/deposits/catchUp';
+import { replanReminders } from './features/deposits/notifications';
 import { startSheetsSync, syncPendingChanges } from './features/sheets/sync';
 import { useIntegrityStore } from './shared/store/useIntegrityStore';
 import RootNavigator from './navigation/RootNavigator';
@@ -33,6 +34,7 @@ export default function App() {
         useIntegrityStore.getState().setViolations(violations);
         await seedDefaultCategories(getDb());
         catchUpInterest();
+        void replanReminders();
         setReady(true);
       } catch (e) {
         setStartupError(String(e));
@@ -47,6 +49,7 @@ export default function App() {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       catchUpInterest();
+      void replanReminders();
       void syncPendingChanges();
     });
     return () => {

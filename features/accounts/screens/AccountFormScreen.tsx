@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '../../../db/client';
 import { accounts } from '../../../db/schema';
 import { createAccount, updateAccount } from '../../../db/writes';
+import { replanReminders } from '../../deposits/notifications';
 import { writeErrorText } from '../../../shared/writeErrorText';
 import { toMinorUnits, toMajorUnits } from '../../../lib/money';
 import { currentDate } from '../../../shared/store/monthUtils';
@@ -69,6 +70,8 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
     try {
       if (isEdit) {
         await updateAccount(getDb(), id!, input, currentDate());
+        // A reminder carries the deposit's name.
+        void replanReminders();
       } else {
         await createAccount(getDb(), input);
       }

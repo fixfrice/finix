@@ -16,6 +16,7 @@ import { describeViolations } from '../../../db/pragmas';
 import { useIntegrityStore } from '../../../shared/store/useIntegrityStore';
 import { useUndoStore } from '../../../shared/store/useUndoStore';
 import { catchUpInterest, refreshDepositViolations } from '../../deposits/catchUp';
+import { replanReminders } from '../../deposits/notifications';
 import { syncEverything } from '../../sheets/sync';
 import { refreshCategoryMismatches } from '../../transactions/categoryMismatches';
 import { formatMoney } from '../../../lib/money';
@@ -78,6 +79,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
             const result = await importBackup();
             // The restore paused the catch-up; run it on whichever data is now live.
             catchUpInterest();
+            void replanReminders();
             void refreshCategoryMismatches();
             void syncEverything();
             if (result.success) {
@@ -174,6 +176,7 @@ export default function SettingsScreen({ navigation }: SettingsStackScreenProps<
                 setStatus('Round-trip test: starting…');
                 const result = await verifyBackupRoundTrip();
                 catchUpInterest();
+            void replanReminders();
                 void syncEverything();
                 setStatus(result.pass ? 'Round-trip test: PASS' : 'Round-trip test: FAIL');
 
