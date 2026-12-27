@@ -7,6 +7,7 @@ export const accounts = sqliteTable('accounts', {
   name: text('name').notNull(),
   type: text('type', { enum: ['cash', 'card', 'deposit'] }).notNull(),
   openingBalance: integer('opening_balance').notNull().default(0),
+  cardLast4: text('card_last4'), // cards only
   isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 });

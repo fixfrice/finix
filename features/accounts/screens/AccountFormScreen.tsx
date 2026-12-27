@@ -20,6 +20,7 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('cash');
   const [openingBalanceText, setOpeningBalanceText] = useState('');
+  const [cardLast4, setCardLast4] = useState('');
   const [loading, setLoading] = useState(isEdit);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -36,6 +37,7 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
       if (account) {
         setName(account.name);
         setType(account.type);
+        setCardLast4(account.cardLast4 ?? '');
         setOpeningBalanceText(String(toMajorUnits(account.openingBalance)).replace('.', ','));
       }
       setLoading(false);
@@ -49,6 +51,11 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
       return;
     }
 
+    if (type === 'card' && cardLast4 && !/^\d{4}$/.test(cardLast4)) {
+      setError(t('accounts.cardLast4Invalid'));
+      return;
+    }
+
     let openingBalance: number;
     try {
       openingBalance = toMinorUnits(openingBalanceText || '0');
@@ -57,12 +64,13 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
       return;
     }
 
+    const input = { name: name.trim(), type, openingBalance, cardLast4: cardLast4 || null };
     setSaving(true);
     try {
       if (isEdit) {
-        await updateAccount(getDb(), id!, { name: name.trim(), type, openingBalance }, currentDate());
+        await updateAccount(getDb(), id!, input, currentDate());
       } else {
-        await createAccount(getDb(), { name: name.trim(), type, openingBalance });
+        await createAccount(getDb(), input);
       }
       navigation.goBack();
     } catch (e) {
@@ -107,6 +115,21 @@ export default function AccountFormScreen({ route, navigation }: AccountsStackSc
             className="h-16 rounded-2xl border-2 border-gray-100 bg-gray-50 px-4 text-center text-lg text-gray-900"
           />
         </View>
+
+        {type === 'card' ? (
+          <View className="gap-2">
+            <Text className="text-center text-base text-gray-500">{t('accounts.cardLast4')}</Text>
+            <TextInput
+              value={cardLast4}
+              onChangeText={setCardLast4}
+              keyboardType="number-pad"
+              maxLength={4}
+              placeholder="1234"
+              placeholderTextColor="#9ca3af"
+              className="h-16 rounded-2xl border-2 border-gray-100 bg-gray-50 px-4 text-center text-lg text-gray-900"
+            />
+          </View>
+        ) : null}
 
         {error ? <Text className="text-center text-red-600">{error}</Text> : null}
       </ScrollView>

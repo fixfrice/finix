@@ -57,6 +57,13 @@
       "when": 1798367779846,
       "tag": "0007_deposit_day_count",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798367849142,
+      "tag": "0008_card_last4",
+      "breakpoints": true
     }
   ]
 }

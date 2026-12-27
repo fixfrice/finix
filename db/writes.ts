@@ -274,6 +274,7 @@ export type NewAccountInput = {
   name: string;
   type: 'cash' | 'card' | 'deposit';
   openingBalance?: number;
+  cardLast4?: string | null;
 };
 
 export async function createAccount(db: Db, input: NewAccountInput): Promise<void> {
@@ -281,6 +282,7 @@ export async function createAccount(db: Db, input: NewAccountInput): Promise<voi
     name: input.name,
     type: input.type,
     openingBalance: input.openingBalance ?? 0,
+    cardLast4: input.type === 'card' ? input.cardLast4 : null,
   });
 }
 
@@ -293,7 +295,7 @@ export type UpdateAccountInput = Partial<NewAccountInput> & { isArchived?: boole
  * edit of a deposit that does not lower its balance is always allowed, even one already below
  * its limits. A deposit with terms stays a deposit: its rates and accruals mean nothing on a card.
  * The opening balance is part of a deposit's interest base, so the write goes through the same
- * recompute-then-check as transactions.
+ * recompute-then-check as transactions. An account that stops being a card loses its digits.
  */
 export async function updateAccount(db: Db, id: number, input: UpdateAccountInput, today: string): Promise<void> {
   db.transaction((tx) => {
@@ -311,7 +313,7 @@ export async function updateAccount(db: Db, id: number, input: UpdateAccountInpu
       }
     }
     guardedWrite(tx, today, [{ accountId: id, netEffect: 0, withdraws: false }], () =>
-      tx.update(accounts).set(input).where(eq(accounts.id, id)).run()
+      tx.update(accounts).set(input.type != null && input.type !== 'card' ? { ...input, cardLast4: null } : input).where(eq(accounts.id, id)).run()
     );
   });
 }

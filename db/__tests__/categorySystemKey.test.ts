@@ -1,4 +1,4 @@
-import { accounts, categories, transactions } from '../schema';
+import { categories, transactions } from '../schema';
 import { createDbBefore, upgrade } from './helpers/testDb';
 import { INTEREST_CATEGORY, INTEREST_CATEGORY_KEY } from '../interest';
 
@@ -13,7 +13,7 @@ describe('categories.system_key migration', () => {
     const ids = (name: string) => db.$client.prepare(`INSERT INTO categories (name, type, is_system) VALUES (?, 'income', 1)`).run(name).lastInsertRowid;
     ids(INTEREST_CATEGORY);
     const renamed = Number(ids('Kaspi %'));
-    const { id: deposit } = db.insert(accounts).values({ name: 'D', type: 'deposit' }).returning().get();
+    const deposit = db.$client.prepare(`INSERT INTO accounts (name, type) VALUES ('D', 'deposit')`).run().lastInsertRowid;
     db.$client
       .prepare(`INSERT INTO transactions (date, amount, type, account_id, category_id, source, period) VALUES ('2025-02-01', 1, 'income', ?, ?, 'interest', '2025-02')`)
       .run(deposit, renamed);

@@ -2,7 +2,9 @@ import { eq } from 'drizzle-orm';
 import { createTestDb } from './helpers/testDb';
 import { accounts, categories, transactions } from '../schema';
 import {
+  createAccount,
   createTransaction,
+  updateAccount,
   deleteTransaction,
   updateTransaction,
   InsufficientFundsError,
@@ -22,6 +24,21 @@ async function setup() {
 
 const rowsOn = (db: Db, accountId: number) =>
   db.select().from(transactions).where(eq(transactions.accountId, accountId)).all();
+
+describe('card digits', () => {
+  it('are kept for cards only, and dropped when the account stops being one', async () => {
+    const db = await createTestDb();
+    await createAccount(db, { name: 'Card', type: 'card', cardLast4: '1234' });
+    await createAccount(db, { name: 'Cash', type: 'cash', cardLast4: '1234' });
+    const digits = () => db.select().from(accounts).all().map((a) => a.cardLast4);
+    expect(digits()).toEqual(['1234', null]);
+
+    await updateAccount(db, 1, { name: 'Renamed' }, TODAY);
+    expect(digits()).toEqual(['1234', null]);
+    await updateAccount(db, 1, { type: 'cash', cardLast4: '1234' }, TODAY);
+    expect(digits()).toEqual([null, null]);
+  });
+});
 
 describe('writes run atomically', () => {
   it('writes a transfer that the deposit can absorb', async () => {
