@@ -2,7 +2,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { createTestDb } from './helpers/testDb';
 import { accounts, categories, depositRates, transactions } from '../schema';
 import { accrueDeposits, LOSS_CATEGORY_KEY } from '../interest';
-import { categoryUsage, getAccountsWithBalances, getDepositDetails, getPlanVsActual, lastUsedAccounts } from '../queries';
+import { categoryUsage, getAccountsWithBalances, getDepositDetails, getPlanVsActual, getWithdrawalPreview, lastUsedAccounts } from '../queries';
 import {
   createDeposit,
   createTransaction,
@@ -213,5 +213,24 @@ describe('updateDepositTerms', () => {
     db.insert(depositRates).values({ accountId: deposit, validFrom: '2026-01-10', annualRateBps: 1500 }).run();
     await updateDepositTerms(db, deposit, { ...terms, openedAt: '2026-02-01' }, TODAY);
     expect(rates()).toEqual([['2026-02-01', 1500]]);
+  });
+});
+
+describe('getWithdrawalPreview', () => {
+  it.each(['2026-02-10', TODAY])('on %s foresees the balance the write then leaves', async (date) => {
+    const { db, deposit, withdraw } = await setup({ capitalization: 'monthly', withdrawFeeBps: 95, feeFreeDays: 90 });
+    await withdraw(5_000_000, '2026-01-20');
+    const preview = await getWithdrawalPreview(db, deposit, MILLION / 4, date, TODAY);
+    const id = await withdraw(MILLION / 4, date);
+
+    expect(preview!.balanceAfter).toBe(await balanceOf(db, deposit));
+    expect(preview!.fee).toBe(costsOf(db).find((c) => c.withdrawalId === id && c.source === 'withdrawal_fee')?.amount);
+    expect(preview!.interestLost).toBeGreaterThan(0);
+  });
+
+  it('is null for a deposit without terms', async () => {
+    const { db } = await setup();
+    const bare = db.insert(accounts).values({ name: 'Bare', type: 'deposit' }).returning().get().id;
+    expect(await getWithdrawalPreview(db, bare, 1, TODAY, TODAY)).toBeNull();
   });
 });

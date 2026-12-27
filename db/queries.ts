@@ -16,6 +16,7 @@ import {
 } from './schema';
 import { signedEffectOnAccount } from './balanceEffects';
 import type { ImportContext, Target } from '../features/import/plan';
+import { withdrawalCost, type WithdrawalPreview } from '../features/deposits/withdrawal';
 import { shiftDays, shiftMonth } from '../shared/store/monthUtils';
 import type { DateRange } from '../shared/store/period';
 import { costKey, forecastToYearEnd, nextAccrual, rateOn, type Movement } from '../features/deposits/interest';
@@ -460,6 +461,12 @@ function projections(db: Db, terms: Terms, today: string) {
     forecast: forecastToYearEnd(terms, rates, movements, costs, paid, today),
     nextAccrual: nextAccrual(terms, rates, movements, costs, paid, today),
   };
+}
+
+/** What taking `amount` out of the deposit on `date` would cost; null for a deposit without terms. */
+export async function getWithdrawalPreview(db: Db, accountId: number, amount: number, date: string, today: string): Promise<WithdrawalPreview | null> {
+  const terms = db.select().from(depositTerms).where(eq(depositTerms.accountId, accountId)).get();
+  return terms ? withdrawalCost(depositHistory(db, terms), amount, date, today) : null;
 }
 
 export async function getDepositDetails(db: Db, accountId: number, today: string) {

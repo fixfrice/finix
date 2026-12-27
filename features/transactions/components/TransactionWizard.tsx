@@ -17,6 +17,7 @@ import { writeErrorText } from '../../../shared/writeErrorText';
 import {
   canAdvance,
   initWizard,
+  parseAmount,
   splitByUsage,
   toTransactionInput,
   wizardReducer,
@@ -26,6 +27,7 @@ import {
 } from '../wizard';
 import CategoryGrid from './CategoryGrid';
 import NumericKeypad from './NumericKeypad';
+import WithdrawalNotice from './WithdrawalNotice';
 import { groupDigits } from '../numericKeypadInput';
 
 const USAGE_DAYS = 90;
@@ -235,6 +237,11 @@ function WizardSteps({ preset, onSubmit, onClose, filing, data }: TransactionWiz
   const amountTitle = (
     <Text className="text-center text-4xl font-bold text-gray-900">{groupDigits(state.amountText)} ₸</Text>
   );
+  const amount = parseAmount(state.amountText);
+  const withdrawalNotice =
+    !filing && type !== 'income' && amount != null && accounts.some((a) => a.id === accountId && a.type === 'deposit') ? (
+      <WithdrawalNotice accountId={accountId!} amount={amount} date={date} today={today} />
+    ) : null;
   const errorLine = error ? <Text className="text-center text-base text-red-600">{error}</Text> : null;
 
   const transferStep = () => (
@@ -257,6 +264,7 @@ function WizardSteps({ preset, onSubmit, onClose, filing, data }: TransactionWiz
       ) : accountId != null && accountId === toAccountId ? (
         <Text className="text-center text-red-600">{t('transactions.sameAccountError')}</Text>
       ) : null}
+      {withdrawalNotice}
       {errorLine}
     </>
   );
@@ -301,6 +309,7 @@ function WizardSteps({ preset, onSubmit, onClose, filing, data }: TransactionWiz
             />
           ) : null}
         </View>
+        {withdrawalNotice}
         {errorLine}
         <CategoryGrid
           large

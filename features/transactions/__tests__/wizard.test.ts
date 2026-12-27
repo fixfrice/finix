@@ -189,3 +189,11 @@ describe('splitByUsage', () => {
     expect(splitByUsage(categories, new Map())).toEqual({ frequent: [], rest: categories });
   });
 });
+
+describe('suggested amount', () => {
+  it('is filled in on the amount step, which stays', () => {
+    const state = start({ type: 'transfer', accountId: CARD, toAccountId: DEPOSIT, suggestedAmount: 150_050 });
+    expect(state).toMatchObject({ step: 'amount', amountText: '1500,5' });
+    expect(toTransactionInput(state)).toMatchObject({ amount: 150_050, accountId: CARD, toAccountId: DEPOSIT });
+  });
+});

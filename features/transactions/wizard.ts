@@ -16,6 +16,8 @@ export type WizardPreset = {
   accountId?: number;
   toAccountId?: number;
   amount?: number;
+  /** Filled in, but the amount step stays, so it can be corrected. Tiyn. */
+  suggestedAmount?: number;
   date?: string;
 };
 
@@ -65,6 +67,7 @@ export function initWizard({ preset = {}, lastUsed, accounts, today }: WizardDef
   const to = preset.toAccountId ?? firstExcept(from, lastUsed.transfer?.toAccountId, only);
   const pairs = { income: single('income'), expense: single('expense'), transfer: { accountId: from, toAccountId: to } };
 
+  const amount = preset.amount ?? preset.suggestedAmount;
   const state: WizardState = {
     step: 'amount',
     asksAmount: preset.amount == null || preset.type == null,
@@ -72,7 +75,7 @@ export function initWizard({ preset = {}, lastUsed, accounts, today }: WizardDef
       income: pairs.income.accountId == null,
       expense: pairs.expense.accountId == null,
     },
-    amountText: preset.amount == null ? '' : String(toMajorUnits(preset.amount)).replace('.', DECIMAL_SEPARATOR),
+    amountText: amount == null ? '' : String(toMajorUnits(amount)).replace('.', DECIMAL_SEPARATOR),
     type: preset.type ?? 'expense',
     accounts: pairs,
     categories: NO_CATEGORY,
@@ -144,7 +147,8 @@ function withAccounts(state: WizardState, change: Partial<AccountPair>): WizardS
   return { ...state, accounts: { ...state.accounts, [state.type]: { ...state.accounts[state.type], ...change } } };
 }
 
-function parseAmount(text: string): number | null {
+/** Tiyn, or null while the text is not a positive amount. */
+export function parseAmount(text: string): number | null {
   try {
     const amount = toMinorUnits(text.endsWith(DECIMAL_SEPARATOR) ? text.slice(0, -1) : text);
     return amount > 0 ? amount : null;
